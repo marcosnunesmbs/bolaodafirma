@@ -1,0 +1,46 @@
+# Bolão da Firma
+
+O organizador cadastra os participantes e cria os bolões dentro do site. Cada participante entra com código
+por e-mail, assina o termo e vota. As dezenas mais votadas formam uma única aposta.
+
+## Rodar no seu computador
+    npm install
+    copy .env.example .env     (preencha o .env)
+    npm start
+
+Abra http://localhost:3000. Sem SMTP configurado, o código de acesso aparece no terminal.
+O `npm start` gera a interface e sobe o site. Para desenvolver, use `npm run dev`: tela e servidor atualizam sozinhos.
+Testes: `npm test`.
+
+## Publicar no Coolify
+- Build pelo `Dockerfile`, porta 3000.
+- Variáveis do `.env.example`, com `NODE_ENV=production` e SMTP preenchido (obrigatório).
+- Volume persistente em `/app/data`. Sem ele, um novo deploy apaga as assinaturas.
+- Use HTTPS (o cookie de sessão só funciona assim em produção).
+
+## Uso
+1. Entre com o e-mail de `ADMIN_EMAIL` (o único que fica no `.env`).
+2. Em **Participantes**, cadastre as pessoas. Só entra no site quem está cadastrado.
+3. Em **Novo bolão**, informe loteria, concurso, dezenas, quantas pessoas dividem, prazo, data do sorteio e quem participa. Envie o link do site ao grupo.
+4. Em **Participantes e Pix**, marque quem pagou **antes do prazo**. Só contam os votos de quem assinou e pagou.
+5. Em **Meu voto**, cada um marca o volante. A surpresinha sorteia tudo ou só completa o que falta. Depois, lê o termo e assina.
+6. Em **Mais votados**, todos acompanham a prévia. Ela conta quem já assinou; o resultado final conta só quem também pagou.
+7. No prazo (ou em "Encerrar votação"), o bolão trava. Se houver empate na última vaga, registre o número do desempate.
+8. Abra o documento final, salve como PDF, envie a todos e, se quiser, assine no gov.br.
+
+## Testar e limpar
+Em **Ajustes**, arquive o bolão de teste: ele some para os participantes e dá para voltar atrás. Depois de arquivado,
+"Excluir de vez" apaga votos, assinaturas e CPFs. Ninguém recebe e-mail.
+
+## Atualizar da versão de um bolão só
+Na primeira subida, mantenha `PARTICIPANTES`, `ORGANIZADOR_NOME`, `VALOR_COTA`, `PRAZO` e `FONTE_DESEMPATE`
+exatamente como estavam: o bolão existente é importado com assinaturas e pagamentos. Faça antes uma cópia de `data/`.
+Depois de conferir no site, apague essas variáveis; elas não são mais usadas.
+
+## Cuidados
+- A cota é calculada pelo preço do bilhete dividido pelas pessoas. Se a Caixa reajustar, mude `preco` em `src/rules.js`.
+- Confirme que haverá extração da Loteria Federal entre o prazo e o sorteio, ou mude a fonte de desempate **antes** de enviar o link.
+- Se os pagamentos não cobrirem o bilhete, o termo diz que a diferença é dividida entre os confirmados; se sobrar, a sobra volta para eles. O site mostra o valor após o encerramento.
+- Mudar o termo (concurso, loteria, dezenas, cota, organizador, fonte de desempate) invalida as assinaturas já feitas. O site avisa antes.
+- Não troque a `SECRET_KEY`: os CPFs guardados ficariam ilegíveis.
+- Depois do sorteio e sem pendências, guarde o PDF e apague os dados (há CPFs neles).

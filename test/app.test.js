@@ -1,0 +1,210 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+Object.assign(process.env, { SECRET_KEY: 'x'.repeat(40), ADMIN_EMAIL: 'admin@ex.com', DB_PATH: ':memory:' });
+for (const k of ['PARTICIPANTES', 'ORGANIZADOR_NOME']) delete process.env[k];
+const { createApp } = await import('../src/app.js');
+const { result, validCPF, validNumbers, precoAposta, acerto, reais } = await import('../src/rules.js');
+
+const dez = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const bolao = { nome: 'Virada', concurso: 'Mega da Virada 2026', modalidade: 'mega', dezenas: 10, cota: '63', cotistas: 20,
+  organizador: 'Organizador Teste', prazo: '2099-01-01T00:00:00-03:00', sorteio: '2099-01-02T11:00:00-03:00' };
+
+async function subir(t, opts) {
+  const codes = {};
+  const server = createApp({ sendCode: async (e, c) => (codes[e] = c), ...opts }).listen(0);
+  t.after(() => server.close());
+  await new Promise((ok) => server.once('listening', ok));
+  const call = async (path, body, cookie) => {
+    const r = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { method: body ? 'POST' : 'GET',
+      headers: { ...(body && { 'Content-Type': 'application/json' }), ...(cookie && { Cookie: cookie }) },
+      body: body && JSON.stringify(body) });
+    const text = await r.text();
+    let json; try { json = JSON.parse(text); } catch { /* html */ }
+    return { status: r.status, text, json, cookie: r.headers.get('set-cookie')?.split(';')[0] };
+  };
+  const login = async (email) => {
+    await call('/api/codigo', { email });
+    const r = await call('/api/entrar', { email, codigo: codes[email] });
+    assert.equal(r.status, 200);
+    return r.cookie;
+  };
+  const assinar = async (id, voto, cookie) =>
+    call(`/api/boloes/${id}/assinar`, { termo: (await call(`/api/boloes/${id}`, null, cookie)).json.termo, ...voto }, cookie);
+  return { codes, call, login, assinar };
+}
+
+test('CPF, dezenas e desempate', () => {
+  assert.ok(validCPF('529.982.247-25'));
+  assert.ok(!validCPF('111.111.111-11'));
+  assert.ok(validNumbers([1, 2, 3, 4, 80], 5, 80));
+  assert.ok(!validNumbers([1, 2, 3, 4, 81], 5, 80));
+  const votes = [dez, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11]];
+  assert.equal(result(votes).escolhidos, null);
+  assert.deepEqual(result(votes).empate, [10, 11]);
+  assert.equal(result(votes, '12345').escolhidos.length, 10);
+});
+
+test('preço do bilhete bate com a tabela da Caixa', () => {
+  for (const [mod, dezenas, valor] of [['mega', 6, 600], ['mega', 7, 4200], ['mega', 10, 126000], ['mega', 20, 23256000],
+    ['quina', 5, 300], ['quina', 6, 1800], ['quina', 10, 75600], ['lotofacil', 15, 350], ['lotofacil', 16, 5600], ['dupla', 7, 2100]])
+    assert.equal(precoAposta(mod, dezenas), valor, `${mod} ${dezenas}`);
+  assert.equal(precoAposta('lotofacil', 20), 15504 * 350);
+  assert.deepEqual(['0', '99', '100000', '23256000'].map(Number).map(reais), ['R$ 0,00', 'R$ 0,99', 'R$ 1.000,00', 'R$ 232.560,00']);
+  // Quina de R$ 756,00 prevista para 10 pessoas
+  const b = { valor: 75600, cota: '75,60' };
+  assert.deepEqual(acerto(b, 10), { falta: 0, sobra: 0, cada: 0 });
+  assert.deepEqual(acerto(b, 7), { falta: 22680, sobra: 0, cada: 3240 });
+  assert.deepEqual(acerto(b, 12), { falta: 0, sobra: 15120, cada: 1260 });
+  assert.deepEqual(acerto({ valor: 126000, cota: '114,55' }, 11), { falta: 0, sobra: 5, cada: 0 }); // só arredondamento
+  assert.deepEqual(acerto(b, 0), { falta: 75600, sobra: 0, cada: 0 });
+});
+
+test('fluxo completo', async (t) => {
+  const { codes, call, login, assinar } = await subir(t);
+  await call('/api/codigo', { email: 'ana@ex.com' });
+  assert.equal(codes['ana@ex.com'], undefined); // ainda não cadastrada
+  assert.equal((await call('/api/eu')).status, 401);
+
+  const admin = await login('admin@ex.com');
+  assert.equal((await call('/api/admin/pessoas', { pessoas: [{ email: 'ruim' }] }, admin)).status, 400);
+  assert.equal((await call('/api/admin/pessoas', { pessoas: [{ email: 'Ana@ex.com', nome: 'Ana' }, { email: 'beto@ex.com' }] }, admin)).status, 200);
+  const ana = await login('ana@ex.com');
+  const beto = await login('beto@ex.com');
+
+  assert.equal((await call('/api/admin/boloes', bolao, ana)).status, 403);
+  assert.equal((await call('/api/admin/boloes', { ...bolao, dezenas: 21 }, admin)).status, 400);
+  assert.equal((await call('/api/admin/boloes', { ...bolao, sorteio: bolao.prazo }, admin)).status, 400);
+  assert.equal((await call('/api/admin/boloes', { ...bolao, modalidade: 'toString' }, admin)).status, 400);
+  const { id } = (await call('/api/admin/boloes', { ...bolao, membros: ['ana@ex.com', 'admin@ex.com'] }, admin)).json;
+  const adm = `/api/admin/boloes/${id}`;
+  assert.equal((await call(`/api/boloes/${id}`, null, beto)).status, 404); // cadastrado, mas fora deste bolão
+  assert.equal((await call('/api/eu', null, beto)).json.boloes.length, 0);
+  assert.equal((await call('/api/admin/boloes', { ...bolao, cotistas: 0 }, admin)).status, 400);
+  const visto = (await call(`/api/boloes/${id}`, null, ana)).json;
+  assert.deepEqual([visto.valor, visto.cotistas, visto.cota], [126000, 20, '63,00']);
+  assert.match(visto.termo[2], /custa R\$ 1\.260,00, e a cota foi calculada para 20 pessoas\. .*dividida igualmente.*Se sobrar dinheiro/);
+  assert.equal(visto.acerto, null); // só depois de encerrar
+
+  const voto = { nome: 'Ana da Silva', cpf: '529.982.247-25', dezenas: dez, aceito: true };
+  assert.equal((await assinar(id, { ...voto, dezenas: [1, 2] }, ana)).status, 400);
+  assert.equal((await assinar(id, { ...voto, termo: ['outro'] }, ana)).status, 409);
+  assert.equal((await assinar(id, voto, ana)).status, 200);
+  assert.equal((await assinar(id, voto, admin)).status, 409); // CPF repetido
+
+  // mudar só o prazo mantém a assinatura; mudar o termo exige confirmação e invalida
+  assert.equal((await call(adm, { ...bolao, prazo: '2098-01-01T00:00:00-03:00' }, admin)).status, 200);
+  const aviso = await call(adm, { ...bolao, cota: '70,00' }, admin);
+  assert.equal(aviso.status, 409);
+  assert.equal(aviso.json.confirmar, true);
+  assert.equal((await call(adm, { ...bolao, cota: '70,00', confirmar: true }, admin)).status, 200);
+  assert.equal((await call(`/api/boloes/${id}`, null, ana)).json.minha, null);
+  assert.equal((await assinar(id, voto, ana)).status, 200);
+
+  assert.equal((await call(`${adm}/pix`, { email: 'ana@ex.com', pago: true }, ana)).status, 403);
+  assert.equal((await call(`${adm}/pix`, { email: 'beto@ex.com', pago: true }, admin)).status, 400);
+  assert.equal((await call(`${adm}/pix`, { email: 'ana@ex.com', pago: true }, admin)).status, 200);
+  assert.equal((await call(`${adm}/membros`, { email: 'ana@ex.com', participa: false }, admin)).status, 409); // já pagou
+  assert.equal((await call('/api/admin/pessoas/remover', { email: 'ana@ex.com' }, admin)).status, 409); // está no bolão
+  assert.equal((await call(`${adm}/excluir`, {}, admin)).status, 409);
+  assert.equal((await call(`/boloes/${id}/documento`, null, ana)).status, 409);
+
+  assert.equal((await call(`${adm}/encerrar`, {}, admin)).status, 200);
+  assert.equal((await assinar(id, voto, ana)).status, 409);
+  assert.equal((await call(adm, bolao, admin)).status, 409);
+  assert.equal((await call(`${adm}/membros`, { email: 'beto@ex.com', participa: true }, admin)).status, 409);
+  assert.deepEqual((await call(`/api/boloes/${id}`, null, ana)).json.resultado.escolhidos, dez);
+  // 1 confirmado pagou R$ 70,00 de R$ 1.260,00
+  assert.deepEqual((await call(`/api/boloes/${id}`, null, ana)).json.acerto, { falta: 119000, sobra: 0, cada: 119000 });
+  const doc = (await call(`/boloes/${id}/documento`, null, admin)).text;
+  assert.ok(doc.includes('529.982.247-25') && doc.includes('Ana da Silva') && doc.includes('completa R$ 1.190,00'));
+
+  // outro bolão é independente
+  const b2 = (await call('/api/admin/boloes', { ...bolao, modalidade: 'quina', dezenas: 5, membros: ['ana@ex.com'] }, admin)).json.id;
+  assert.equal((await assinar(b2, { ...voto, dezenas: [1, 2, 3, 4, 80] }, ana)).status, 200);
+
+  assert.equal((await call('/api/admin/pessoas/remover', { email: 'beto@ex.com' }, admin)).status, 200);
+  assert.equal((await call('/api/eu', null, beto)).status, 401);
+});
+
+test('mais votados: prévia com todos, final só com quem pagou', async (t) => {
+  const { call, login, assinar } = await subir(t);
+  const admin = await login('admin@ex.com');
+  await call('/api/admin/pessoas', { pessoas: [{ email: 'ana@ex.com' }] }, admin);
+  const ana = await login('ana@ex.com');
+  const { id } = (await call('/api/admin/boloes', { ...bolao, membros: ['ana@ex.com', 'admin@ex.com'] }, admin)).json;
+  const votos = async () => (await call(`/api/boloes/${id}`, null, ana)).json.votos;
+  assert.deepEqual((await votos()).dezenas, []);
+
+  await assinar(id, { nome: 'Ana da Silva', cpf: '529.982.247-25', dezenas: dez, aceito: true }, ana);
+  await assinar(id, { nome: 'Admin da Silva', cpf: '111.444.777-35', dezenas: [2, 3, 4, 5, 6, 7, 8, 9, 10, 60], aceito: true }, admin);
+  const previa = await votos();
+  assert.deepEqual(previa.dezenas.map((d) => d.n), [2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 60]);
+  assert.equal(previa.dezenas.filter((d) => d.entra).length, 10);
+  assert.deepEqual([previa.votantes, previa.semPix, previa.empate], [2, 2, [1, 60]]);
+
+  await call(`/api/admin/boloes/${id}/pix`, { email: 'admin@ex.com', pago: true }, admin);
+  await call(`/api/admin/boloes/${id}/encerrar`, {}, admin);
+  const final = await votos();
+  assert.deepEqual(final.dezenas.map((d) => d.n), [2, 3, 4, 5, 6, 7, 8, 9, 10, 60]);
+  assert.ok(final.dezenas.every((d) => d.entra && d.votos === 1));
+
+  // a data do sorteio pode mudar mesmo depois de encerrado, só pelo organizador
+  const nova = { sorteio: '2099-01-03T10:00:00-03:00' };
+  assert.equal((await call(`/api/admin/boloes/${id}/sorteio`, nova, ana)).status, 403);
+  assert.equal((await call(`/api/admin/boloes/${id}/sorteio`, nova, admin)).status, 200);
+  assert.equal((await call(`/api/boloes/${id}`, null, ana)).json.sorteio, '2099-01-03T13:00:00.000Z');
+});
+
+test('sobra: cada confirmado vê quanto recebe de volta', async (t) => {
+  const { call, login, assinar } = await subir(t);
+  const admin = await login('admin@ex.com');
+  const { id } = (await call('/api/admin/boloes', { ...bolao, dezenas: 6, cota: '10,00', cotistas: 1, membros: ['admin@ex.com'] }, admin)).json;
+  await assinar(id, { nome: 'Admin da Silva', cpf: '529.982.247-25', dezenas: [1, 2, 3, 4, 5, 6], aceito: true }, admin);
+  await call(`/api/admin/boloes/${id}/pix`, { email: 'admin@ex.com', pago: true }, admin);
+  await call(`/api/admin/boloes/${id}/encerrar`, {}, admin);
+  assert.deepEqual((await call(`/api/boloes/${id}`, null, admin)).json.acerto, { falta: 0, sobra: 400, cada: 400 });
+  assert.ok((await call(`/boloes/${id}/documento`, null, admin)).text.includes('recebe de volta R$ 4,00'));
+});
+
+test('arquivar esconde dos participantes; excluir de vez exige arquivar e repetir o nome', async (t) => {
+  const { call, login, assinar } = await subir(t);
+  const admin = await login('admin@ex.com');
+  await call('/api/admin/pessoas', { pessoas: [{ email: 'ana@ex.com' }] }, admin);
+  const ana = await login('ana@ex.com');
+  const { id } = (await call('/api/admin/boloes', { ...bolao, membros: ['ana@ex.com'] }, admin)).json;
+  const adm = `/api/admin/boloes/${id}`;
+  const voto = { nome: 'Ana da Silva', cpf: '529.982.247-25', dezenas: dez, aceito: true };
+  assert.equal((await assinar(id, voto, ana)).status, 200);
+  assert.equal((await call(`${adm}/excluir`, { nome: bolao.nome }, admin)).status, 409); // ainda não arquivado
+
+  assert.equal((await call(`${adm}/arquivar`, { arquivar: true }, ana)).status, 403);
+  assert.equal((await call(`${adm}/arquivar`, { arquivar: true }, admin)).status, 200);
+  assert.deepEqual((await call('/api/eu', null, ana)).json.boloes, []);
+  for (const p of [`/api/boloes/${id}`, `/boloes/${id}/documento`]) assert.equal((await call(p, null, ana)).status, 404);
+  assert.equal((await call(`/api/boloes/${id}/assinar`, voto, ana)).status, 404);
+  assert.equal((await call('/api/eu', null, admin)).json.boloes[0].arquivado, true);
+  for (const [r, body] of [['pix', { email: 'ana@ex.com', pago: true }], ['encerrar', {}], ['membros', {}]])
+    assert.equal((await call(`${adm}/${r}`, body, admin)).status, 409);
+
+  assert.equal((await call(`${adm}/arquivar`, { arquivar: false }, admin)).status, 200);
+  assert.deepEqual((await call(`/api/boloes/${id}`, null, ana)).json.minha.dezenas, dez); // voto intacto
+
+  await call(`${adm}/arquivar`, { arquivar: true }, admin);
+  assert.equal((await call(`${adm}/excluir`, { nome: 'outro' }, admin)).status, 400);
+  assert.equal((await call(`${adm}/excluir`, { nome: bolao.nome }, admin)).status, 200);
+  assert.equal((await call(`/api/boloes/${id}`, null, admin)).status, 404);
+  assert.equal((await call('/api/admin/pessoas/remover', { email: 'ana@ex.com' }, admin)).status, 200);
+});
+
+test('o bolão encerra sozinho no prazo', async (t) => {
+  let agora = new Date();
+  const { call, login } = await subir(t, { now: () => agora });
+  let admin = await login('admin@ex.com');
+  const { id } = (await call('/api/admin/boloes', { ...bolao, membros: ['admin@ex.com'] }, admin)).json;
+  assert.equal((await call(`/api/boloes/${id}`, null, admin)).json.encerrado, false);
+  agora = new Date('2099-01-01T03:00:00Z');
+  admin = await login('admin@ex.com');
+  assert.equal((await call(`/api/boloes/${id}`, null, admin)).json.encerrado, true);
+  assert.equal((await call(`/api/admin/boloes/${id}/pix`, { email: 'admin@ex.com', pago: true }, admin)).status, 409);
+});

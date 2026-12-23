@@ -1,0 +1,281 @@
+import { useEffect, useRef, useState } from 'react';
+import { api, dataBR, dataLonga, deCampo, dz, irPara, paraCampo, plural, useAcao, useApp, useDados } from './api.js';
+import { Barra, Bolas, Campo, Carregando, Icone, Janela, Selo, Trevo, useRestante } from './ui.jsx';
+import { centavos, pessoasDaCota, reais } from './cota.js';
+import { MeuVoto, Volante } from './Volante.jsx';
+import { FormBolao } from './FormBolao.jsx';
+
+export default function Bolao({ id, aba }) {
+  const { eu, recarregarEu } = useApp();
+  const { dados: b, erro, recarregar } = useDados(`/api/boloes/${id}`);
+  const [rascunho, setRascunho] = useState(null);
+  const abasRef = useRef();
+  useEffect(() => { // no celular, traz a aba atual para a vista
+    const a = abasRef.current?.querySelector('[aria-current]');
+    if (a) abasRef.current.scrollLeft = a.offsetLeft - abasRef.current.offsetLeft - 16;
+  }, [aba, Boolean(b)]);
+  if (!b) return <Carregando erro={erro} tentar={recarregar} />;
+
+  const atualizar = () => Promise.all([recarregar(), recarregarEu()]);
+  const abas = [
+    b.resultado && ['resultado', 'Resultado', Resultado],
+    !b.arquivado && (b.participo || !b.encerrado) && ['voto', b.participo ? 'Meu voto' : 'Termo', MeuVoto],
+    ['votos', 'Mais votados', MaisVotados],
+    eu.admin && ['participantes', 'Participantes e Pix', Membros],
+    eu.admin && ['ajustes', 'Ajustes', Ajustes],
+  ].filter(Boolean);
+  const [atual, , Aba] = abas.find((a) => a[0] === aba) || abas[0];
+  return (
+    <div data-loteria={b.modalidade}>
+      <a className="voltar" href="#/"><Icone nome="voltar" tam={18} />Bolões</a>
+      <section className="capa">
+        <Trevo />
+        <h1>{b.nome}</h1><p>{b.concurso}</p>
+        <dl>
+          <div><dt>Aposta</dt><dd>{b.dezenas} dezenas</dd></div>
+          <div><dt>Bilhete</dt><dd>{reais(b.valor)}</dd></div>
+          <div><dt>Cota</dt><dd>R$ {b.cota}</dd></div>
+          <div><dt>{b.encerrado ? 'Prazo' : 'Votação até'}</dt><dd>{dataBR(b.prazo)}</dd></div>
+          <div><dt>Votaram</dt><dd>{b.assinaram} de {b.total}</dd></div>
+        </dl>
+        {b.sorteio ? <Sorteio iso={b.sorteio} /> : <p className="sorteio">Data do sorteio ainda não informada.</p>}
+      </section>
+      {b.arquivado && <p className="nota arquivo">Este bolão está arquivado: os participantes não veem mais. Para reativar, vá em <a href={`#/bolao/${id}/ajustes`}>Ajustes</a>.</p>}
+      <nav className="abas" aria-label="Seções do bolão" ref={abasRef}>
+        {abas.map(([k, nome]) => <a key={k} href={`#/bolao/${id}/${k}`} aria-current={k === atual ? 'page' : undefined}>{nome}</a>)}
+      </nav>
+      <div className="pilha"><Aba b={b} recarregar={atualizar} rascunho={rascunho} setRascunho={setRascunho} /></div>
+    </div>
+  );
+}
+
+function Sorteio({ iso }) {
+  const s = useRestante(iso);
+  const partes = [[Math.floor(s / 86400), 'dias'], [dz(Math.floor(s / 3600) % 24), 'horas'], [dz(Math.floor(s / 60) % 60), 'min'], [dz(s % 60), 'seg']];
+  return (
+    <div className="sorteio">
+      <p><span>{s ? 'Sorteio' : 'O sorteio foi em'}</span><strong>{dataLonga(iso)}</strong></p>
+      {s > 0 && <div className="relogio" role="timer" aria-label="Tempo até o sorteio">
+        {partes.map(([v, nome]) => <div key={nome}><strong>{v}</strong><span>{nome}</span></div>)}</div>}
+    </div>
+  );
+}
+
+const Acerto = ({ b }) => b.acerto?.cada > 0 && (b.acerto.sobra ? (
+  <p className="nota boa">Sobraram {reais(b.acerto.sobra)} depois de pagar o bilhete. Como diz o termo, a sobra é dividida entre os confirmados:
+    {' '}<strong>cada um recebe {reais(b.acerto.cada)} de volta</strong> por Pix do organizador.</p>
+) : (
+  <p className="nota">Faltaram {reais(b.acerto.falta)} para pagar o bilhete. Como diz o termo, a diferença é dividida entre os confirmados:
+    {' '}<strong>cada um completa {reais(b.acerto.cada)}</strong> por Pix ao organizador, antes do registro da aposta.</p>
+));
+
+function Resultado({ b, recarregar }) {
+  const { eu, confirmar } = useApp();
+  const [ocupado, executar] = useAcao();
+  const [semente, setSemente] = useState('');
+  const r = b.resultado;
+  const registrar = async (e) => {
+    e.preventDefault();
+    if (!await confirmar({ titulo: `Registrar ${semente}?`, texto: 'Este número decide o empate e não pode ser mudado depois.', acao: 'Registrar' })) return;
+    executar(async () => { await api(`/api/admin/boloes/${b.id}/semente`, { semente }); await recarregar(); });
+  };
+  return (
+    <>
+      <section className="painel">
+        <h2>Aposta do grupo</h2>
+        {r.escolhidos ? <Bolas nums={r.escolhidos} /> : <p>{r.empate.length ? `Empate entre ${r.empate.map(dz).join(', ')}. Aguardando o número do desempate.`
+          : 'Nenhum voto confirmado: ninguém assinou e teve o Pix confirmado.'}</p>}
+        {r.semente && <p className="suave">Desempate feito com o número {r.semente}.</p>}
+        <Acerto b={b} />
+        <a className="botao primario" href={`/boloes/${b.id}/documento`} target="_blank" rel="noopener">Abrir documento final</a>
+      </section>
+      {eu.admin && !b.arquivado && r.empate.length > 0 && !r.semente && (
+        <form className="painel" onSubmit={registrar}>
+          <h2>Desempate</h2>
+          <Campo rotulo="Número sorteado" dica={`Use ${b.fonte}.`}>
+            <input inputMode="numeric" required pattern="\d{4,10}" value={semente} onChange={(e) => setSemente(e.target.value)} /></Campo>
+          <button className="primario" disabled={ocupado}>Registrar número</button>
+        </form>
+      )}
+    </>
+  );
+}
+
+/** Bolinhas agrupadas pela quantidade de votos, da maior para a menor. */
+function PorVotos({ dezenas, empate, tipo }) {
+  const grupos = [...new Set(dezenas.map((d) => d.votos))];
+  return (
+    <dl className={`por-votos ${tipo}`}>{grupos.map((v) => (
+      <div key={v}><dt><strong>{v}</strong>{v === 1 ? 'voto' : 'votos'}</dt>
+        <dd><ul className="bolas">{dezenas.filter((d) => d.votos === v).map((d) => (
+          <li key={d.n} className={empate.includes(d.n) ? 'bola disputa' : 'bola'}>{dz(d.n)}</li>))}</ul></dd></div>
+    ))}</dl>
+  );
+}
+
+function MaisVotados({ b }) {
+  const { dezenas, votantes, semPix, empate } = b.votos;
+  if (!dezenas.length) return (
+    <section className="painel vazio"><Trevo /><h2>Nenhum voto por enquanto</h2>
+      <p className="suave">{b.encerrado ? 'Ninguém assinou e teve o Pix confirmado.' : 'A simulação aparece aqui assim que alguém assinar e votar.'}</p></section>
+  );
+  const dentro = dezenas.filter((d) => d.entra);
+  const fora = dezenas.filter((d) => !d.entra);
+  const nums = dentro.map((d) => d.n);
+  const minhas = b.minha?.dezenas.filter((n) => nums.includes(n)).length;
+  const vagas = nums.filter((n) => empate.includes(n)).length;
+  const final = b.encerrado && !empate.length;
+  return (
+    <div className="votacao">
+      <Volante loteria={b.loteria} concurso={b.concurso} max={b.max} qtd={b.dezenas} nums={nums} auto={nums} fracas={fora.map((d) => d.n)}
+        carimbo={final ? 'Aposta final' : 'Simulação'}
+        instrucao={final ? 'As mais votadas do grupo' : b.encerrado ? 'Falta o desempate' : 'Se a votação acabasse agora'} />
+      <section className="painel">
+        <h2>{final ? 'Entraram na aposta' : 'Entrariam na aposta'}</h2>
+        <p className="suave">{b.encerrado ? `Contagem final, com ${plural(votantes, 'voto confirmado', 'votos confirmados')}.`
+          : `${plural(votantes, 'pessoa já votou', 'pessoas já votaram')}.`}
+        {!b.encerrado && semPix > 0 && ` ${semPix} ainda sem Pix confirmado: no fim, só conta quem pagou.`}</p>
+        <PorVotos dezenas={dentro} empate={empate} tipo="dentro" />
+        {b.minha && <p className="nota boa">{minhas ? `${minhas} das suas ${b.dezenas} ${final ? (minhas === 1 ? 'entrou' : 'entraram') : (minhas === 1 ? 'está' : 'estão')} na aposta.`
+          : `Nenhuma das suas ${b.dezenas} ${final ? 'entrou' : 'está'} na aposta${final ? '' : ' por enquanto'}.`}</p>}
+        {empate.length > 0 && <p className="nota">{empate.length} dezenas empatadas, com contorno tracejado, disputam {plural(vagas, 'vaga', 'vagas')}. {b.encerrado
+          ? 'O desempate define quais entram.' : 'Se continuar assim no fim, o desempate decide.'}</p>}
+        {fora.length > 0 && <><h2 className="divisa">{final ? 'Ficaram de fora' : 'Ficariam de fora'}</h2><PorVotos dezenas={fora} empate={empate} tipo="fora" /></>}
+      </section>
+    </div>
+  );
+}
+
+const Pessoa = ({ p }) => <div className="pessoa"><strong>{p.nome || p.email}</strong>{p.nome && <span>{p.email}</span>}</div>;
+
+function Membros({ b, recarregar }) {
+  const [ocupado, executar] = useAcao();
+  const travado = b.encerrado || b.arquivado;
+  const enviar = (rota, corpo) => executar(async () => { await api(`/api/admin/boloes/${b.id}/${rota}`, corpo); await recarregar(); });
+  const dentro = b.lista.filter((p) => p.participa);
+  const fora = b.lista.filter((p) => !p.participa);
+  const recebido = dentro.filter((p) => p.pago).length * centavos(b.cota);
+  const divisao = pessoasDaCota(b);
+  return (
+    <>
+      <section className="painel">
+        <h2>No bolão ({dentro.length})</h2>
+        <p className="suave">{dentro.filter((p) => p.pago).length} com Pix confirmado. Só contam os votos de quem assinou e pagou.</p>
+        <div className="caixa"><p><strong>{reais(recebido)}</strong> recebidos de {reais(b.valor)}</p><Barra parte={Math.min(recebido, b.valor)} total={b.valor} /></div>
+        <Acerto b={b} />
+        {!travado && divisao !== dentro.length && <p className="nota">A cota foi calculada para {plural(divisao, 'pessoa', 'pessoas')}, mas há {dentro.length} no bolão.
+          Para dividir de novo, mude em <a href={`#/bolao/${b.id}/ajustes`}>Ajustes</a>. Isso pede nova assinatura de quem já votou.</p>}
+        <ul className="lista">{dentro.map((p) => (
+          <li key={p.email}><Pessoa p={p} />
+            {p.assinou ? <Selo tipo="ok">Votou</Selo> : <Selo tipo="falta">{b.encerrado ? 'Não votou' : 'Falta votar'}</Selo>}
+            <label className="chave"><input type="checkbox" role="switch" checked={p.pago} disabled={travado || ocupado}
+              aria-label={`Pix de ${p.nome || p.email} confirmado`} onChange={(e) => enviar('pix', { email: p.email, pago: e.target.checked })} />Pix</label>
+            {!travado && <button type="button" className="texto" disabled={ocupado} aria-label={`Tirar ${p.nome || p.email} do bolão`}
+              onClick={() => enviar('membros', { email: p.email, participa: false })}>Tirar</button>}
+          </li>
+        ))}</ul>
+      </section>
+      {!travado && (
+        <section className="painel">
+          <h2>Incluir no bolão</h2>
+          {fora.length ? <ul className="lista">{fora.map((p) => (
+            <li key={p.email}><Pessoa p={p} /><button type="button" disabled={ocupado} aria-label={`Incluir ${p.nome || p.email}`}
+              onClick={() => enviar('membros', { email: p.email, participa: true })}>Incluir</button></li>
+          ))}</ul> : <p className="suave">Todas as pessoas cadastradas já estão neste bolão.</p>}
+          <a className="botao" href="#/participantes">Cadastrar outra pessoa</a>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Arquivar (reversível) e excluir. Com assinaturas ou Pix, só exclui depois de arquivado e digitando o nome. */
+function Arquivo({ b, recarregar }) {
+  const { avisar, confirmar, recarregarEu } = useApp();
+  const [ocupado, executar] = useAcao();
+  const [excluindo, setExcluindo] = useState(false);
+  const [nome, setNome] = useState('');
+  const url = `/api/admin/boloes/${b.id}`;
+  const usado = b.assinaram > 0 || b.lista.some((p) => p.pago);
+  const arquivar = async (sim) => {
+    if (sim && !await confirmar({ titulo: `Arquivar “${b.nome}”?`, acao: 'Arquivar',
+      texto: 'Ele some para os participantes, com votos e assinaturas guardados. Você pode desarquivar quando quiser.' })) return;
+    executar(async () => {
+      await api(`${url}/arquivar`, { arquivar: sim });
+      await recarregar();
+      avisar(sim ? 'Bolão arquivado. Os participantes não veem mais.' : 'Bolão desarquivado. Os participantes voltaram a ver.');
+    });
+  };
+  const excluir = (e) => {
+    e.preventDefault();
+    executar(async () => { await api(`${url}/excluir`, { nome }); await recarregarEu(); irPara(''); avisar('Bolão excluído.'); });
+  };
+  return (
+    <section className="painel">
+      <h2>{b.arquivado ? 'Bolão arquivado' : 'Arquivar ou excluir'}</h2>
+      <p className="suave">{b.arquivado
+        ? 'Desarquivar devolve o bolão aos participantes como estava. O prazo continua correndo: se já passou, ele volta encerrado.'
+        : 'Arquivar esconde o bolão dos participantes e pode ser desfeito. Ninguém recebe e-mail.'}
+      {!b.arquivado && usado && ' Como já há votos ou Pix, só dá para excluir depois de arquivar.'}</p>
+      <div className="acoes">
+        <button type="button" disabled={ocupado} onClick={() => arquivar(!b.arquivado)}>{b.arquivado ? 'Desarquivar' : 'Arquivar bolão'}</button>
+        {(b.arquivado || !usado) && <button type="button" className="perigo" disabled={ocupado} onClick={() => { setNome(''); setExcluindo(true); }}>Excluir de vez</button>}
+      </div>
+      {excluindo && (
+        <Janela titulo={`Excluir “${b.nome}” de vez?`} aoFechar={() => setExcluindo(false)}>
+          <form className="pilha" onSubmit={excluir}>
+            <p>Votos, assinaturas, CPFs e pagamentos deste bolão são apagados. Não dá para desfazer.
+              {b.encerrado && ' Se a aposta foi feita, salve antes o documento final em PDF.'}</p>
+            <Campo rotulo={`Digite “${b.nome}” para confirmar`}><input required autoFocus autoComplete="off" value={nome} onChange={(e) => setNome(e.target.value)} /></Campo>
+            <div className="acoes fim"><button type="button" onClick={() => setExcluindo(false)}>Cancelar</button>
+              <button className="primario perigo" disabled={ocupado || nome.trim() !== b.nome}>Excluir de vez</button></div>
+          </form>
+        </Janela>
+      )}
+    </section>
+  );
+}
+
+function Ajustes({ b, recarregar }) {
+  const { avisar, confirmar } = useApp();
+  const [ocupado, executar] = useAcao();
+  const [sorteio, setSorteio] = useState(paraCampo(b.sorteio));
+  const url = `/api/admin/boloes/${b.id}`;
+  const arquivo = <Arquivo b={b} recarregar={recarregar} />;
+  if (b.arquivado) return arquivo;
+  if (b.encerrado) return (<>
+    <form className="painel" onSubmit={(e) => { e.preventDefault(); executar(async () => {
+      await api(`${url}/sorteio`, { sorteio: deCampo(sorteio) }); await recarregar(); avisar('Data do sorteio atualizada.'); }); }}>
+      <h2>Bolão encerrado</h2>
+      <p className="suave">Votos, pagamentos e dados do bolão estão travados. Só a data do sorteio pode mudar, caso a Caixa adie.</p>
+      <Campo rotulo="Data e hora do sorteio (Brasília)"><input type="datetime-local" required value={sorteio} onChange={(e) => setSorteio(e.target.value)} /></Campo>
+      <button className="primario" disabled={ocupado}>Salvar data</button>
+    </form>
+    {arquivo}</>
+  );
+  const salvar = async (dados) => {
+    try { await api(url, dados); }
+    catch (e) {
+      if (!e.confirmar) throw e;
+      if (!await confirmar({ titulo: 'Invalidar assinaturas?', texto: e.message, acao: 'Salvar mesmo assim', perigo: true })) return;
+      await api(url, { ...dados, confirmar: true });
+    }
+    await recarregar();
+    avisar('Bolão atualizado.');
+  };
+  const encerrar = async () => {
+    if (!await confirmar({ titulo: 'Encerrar a votação agora?', texto: 'Votos e pagamentos ficam travados e não dá para reabrir.', acao: 'Encerrar votação', perigo: true })) return;
+    executar(async () => { await api(`${url}/encerrar`, {}); await recarregar(); irPara(`bolao/${b.id}/resultado`); });
+  };
+  return (
+    <>
+      <FormBolao b={b} salvar={salvar} textoBotao="Salvar mudanças" />
+      <section className="painel">
+        <h2>Encerrar a votação</h2>
+        <p className="suave">O bolão encerra sozinho no prazo. Encerrar antes trava votos e pagamentos.</p>
+        <button type="button" disabled={ocupado} onClick={encerrar}>Encerrar votação</button>
+      </section>
+      {arquivo}
+    </>
+  );
+}
