@@ -25,7 +25,7 @@ export default function Login({ aoEntrar }) {
         <h1>Bolão da Firma</h1>
         {!enviado ? (
           <form onSubmit={pedir}>
-            <p className="suave">Entre com o e-mail que o organizador cadastrou. Enviamos um código para você, sem senha.</p>
+            <p className="suave">Use o e-mail que o organizador cadastrou. Enviamos um código, sem senha.</p>
             <Campo rotulo="Seu e-mail">
               <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value.trim())} />
             </Campo>

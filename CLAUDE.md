@@ -20,7 +20,7 @@ There is no linter. Node >= 22.13 is required because the app uses the built-in 
 - `src/db.js` has the schema and the one-time import of the old single-pool database (`signatures`/`paid`/`state` tables plus the legacy env vars in `config.legacy`).
 - `src/rules.js` has the pure logic: lotteries (`MODALIDADES`), term text (`termOf`), CPF validation, vote tally and tie-break. `src/document.js` renders the final printable HTML, where all user data must go through `esc()`.
 - `web/` is the React front, built by Vite into `dist/`, which Express serves. With `--dev`, `src/server.js` mounts Vite as middleware instead, so there is one process and one port. Routing is by URL hash (`useRota` in `api.js`); `useDados` fetches and `useAcao` runs mutations and reports errors. No router, state or CSS library.
-- The voting ticket is `web/src/Volante.jsx`; its rules (marking, "surpresinha" quick pick that keeps hand-picked numbers) are in `web/src/voto.js`, free of React so `node --test` can cover them. Lottery colors come from `data-loteria` in `style.css`; a new entry in `MODALIDADES` also needs a color there and a column count in `COLUNAS`.
+- The voting ticket is `web/src/Volante.jsx`; its rules (marking, "surpresinha" quick pick that keeps hand-picked numbers) are in `web/src/voto.js`, free of React so `node --test` can cover them. Lottery colors come from `data-loteria` in `style.css`; a new entry in `MODALIDADES` also needs a color there, a column count in `COLUNAS`, and an entry in `VISUAL` (`src/document.js`), which repeats the color for the final document.
 
 Data model: `pessoas` is who may log in; `membros` links people to a pool (`boloes`) and holds the Pix flag; `assinaturas` is one signature and vote per person per pool.
 

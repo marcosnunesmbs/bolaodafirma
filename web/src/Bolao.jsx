@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, copiarTexto, dataBR, dataLonga, deCampo, dz, irPara, paraCampo, plural, useAcao, useApp, useDados } from './api.js';
+import { api, copiarTexto, dataBR, deCampo, dz, irPara, paraCampo, plural, useAcao, useApp, useDados } from './api.js';
 import { Barra, Bolas, Campo, Carregando, Icone, Janela, Selo, Trevo, useRestante } from './ui.jsx';
 import { centavos, pessoasDaCota, reais } from './cota.js';
 import { MeuVoto, Volante } from './Volante.jsx';
@@ -30,15 +30,14 @@ export default function Bolao({ id, aba }) {
       <a className="voltar" href="#/"><Icone nome="voltar" tam={18} />Bolões</a>
       <section className="capa">
         <Trevo />
-        <h1>{b.nome}</h1><p>{b.concurso}</p>
+        <div><h1>{b.nome}</h1>{b.concurso !== b.nome && <p>{b.concurso}</p>}</div>
+        {b.sorteio ? <Sorteio iso={b.sorteio} /> : <p className="sorteio">Data do sorteio ainda não informada.</p>}
         <dl>
           <div><dt>Aposta</dt><dd>{b.dezenas} dezenas</dd></div>
-          <div><dt>Bilhete</dt><dd>{reais(b.valor)}</dd></div>
           <div><dt>Cota</dt><dd>R$ {b.cota}</dd></div>
           <div><dt>{b.encerrado ? 'Prazo' : 'Votação até'}</dt><dd>{dataBR(b.prazo)}</dd></div>
           <div><dt>Votaram</dt><dd>{b.assinaram} de {b.total}</dd></div>
         </dl>
-        {b.sorteio ? <Sorteio iso={b.sorteio} /> : <p className="sorteio">Data do sorteio ainda não informada.</p>}
       </section>
       {b.arquivado && <p className="nota arquivo">Este bolão está arquivado: os participantes não veem mais. Para reativar, vá em <a href={`#/bolao/${id}/ajustes`}>Ajustes</a>.</p>}
       <nav className="abas" aria-label="Seções do bolão" ref={abasRef}>
@@ -51,10 +50,10 @@ export default function Bolao({ id, aba }) {
 
 function Sorteio({ iso }) {
   const s = useRestante(iso);
-  const partes = [[Math.floor(s / 86400), 'dias'], [dz(Math.floor(s / 3600) % 24), 'horas'], [dz(Math.floor(s / 60) % 60), 'min'], [dz(s % 60), 'seg']];
+  const partes = [[Math.floor(s / 86400), 'dias'], [dz(Math.floor(s / 3600) % 24), 'h'], [dz(Math.floor(s / 60) % 60), 'min'], [dz(s % 60), 's']];
   return (
     <div className="sorteio">
-      <p><span>{s ? 'Sorteio' : 'O sorteio foi em'}</span><strong>{dataLonga(iso)}</strong></p>
+      <p><span>{s ? 'Sorteio' : 'O sorteio foi em'}</span><strong>{dataBR(iso)}</strong></p>
       {s > 0 && <div className="relogio" role="timer" aria-label="Tempo até o sorteio">
         {partes.map(([v, nome]) => <div key={nome}><strong>{v}</strong><span>{nome}</span></div>)}</div>}
     </div>
@@ -151,7 +150,7 @@ function MaisVotados({ b }) {
         <h2>{final ? 'Entraram na aposta' : 'Entrariam na aposta'}</h2>
         <p className="suave">{b.encerrado ? `Contagem final, com ${plural(votantes, 'voto confirmado', 'votos confirmados')}.`
           : `${plural(votantes, 'pessoa já votou', 'pessoas já votaram')}.`}
-        {!b.encerrado && semPix > 0 && ` ${semPix} ainda sem Pix confirmado: no fim, só conta quem pagou.`}</p>
+        {!b.encerrado && semPix > 0 && ` ${semPix} sem Pix confirmado: no fim, só conta quem pagou.`}</p>
         <PorVotos dezenas={dentro} empate={empate} tipo="dentro" />
         {b.minha && <p className="nota boa">{minhas ? `${minhas} das suas ${b.dezenas} ${final ? (minhas === 1 ? 'entrou' : 'entraram') : (minhas === 1 ? 'está' : 'estão')} na aposta.`
           : `Nenhuma das suas ${b.dezenas} ${final ? 'entrou' : 'está'} na aposta${final ? '' : ' por enquanto'}.`}</p>}
@@ -197,32 +196,31 @@ function Membros({ b, recarregar }) {
     <>
       <Reassinar b={b} />
       <section className="painel">
-        <h2>No bolão ({dentro.length})</h2>
-        <p className="suave">{dentro.filter((p) => p.pago).length} com Pix confirmado. Só contam os votos de quem assinou e pagou.</p>
-        <div className="caixa"><p><strong>{reais(recebido)}</strong> recebidos de {reais(b.valor)}</p><Barra parte={Math.min(recebido, b.valor)} total={b.valor} /></div>
+        <div className="entre"><h2>No bolão ({dentro.length})</h2>
+          <p className="suave">{plural(dentro.filter((p) => p.pago).length, 'pagou', 'pagaram')}: <strong>{reais(recebido)}</strong> de {reais(b.valor)}</p></div>
+        <Barra parte={Math.min(recebido, b.valor)} total={b.valor} />
         <Acerto b={b} />
-        {!travado && divisao !== dentro.length && <p className="nota">A cota foi calculada para {plural(divisao, 'pessoa', 'pessoas')}, mas há {dentro.length} no bolão.
-          Para dividir de novo, mude em <a href={`#/bolao/${b.id}/ajustes`}>Ajustes</a>. Isso pede nova assinatura de quem já votou.</p>}
+        {!travado && divisao !== dentro.length && <p className="nota">A cota foi calculada para {plural(divisao, 'pessoa', 'pessoas')}, mas há {dentro.length} no bolão. <a href={`#/bolao/${b.id}/ajustes`}>Mudar em Ajustes</a></p>}
         <ul className="lista">{dentro.map((p) => (
           <li key={p.email}><Pessoa p={p} />
+            {p.dezenas.length > 0 && <div className="escolhas" role="group" aria-label={`Dezenas de ${p.nome || p.email}`}><Bolas nums={p.dezenas} /></div>}
             {p.assinou ? <Selo tipo="ok">Votou</Selo> : p.reassinar && !b.encerrado ? <Selo tipo="falta">Falta assinar de novo</Selo> : <Selo tipo="falta">{b.encerrado ? 'Não votou' : 'Falta votar'}</Selo>}
             <label className="chave"><input type="checkbox" role="switch" checked={p.pago} disabled={travado || ocupado}
               aria-label={`Pix de ${p.nome || p.email} confirmado`} onChange={(e) => enviar('pix', { email: p.email, pago: e.target.checked })} />Pix</label>
             {!travado && <button type="button" className="texto" disabled={ocupado} aria-label={`Tirar ${p.nome || p.email} do bolão`}
               onClick={() => enviar('membros', { email: p.email, participa: false })}>Tirar</button>}
-            {p.dezenas.length > 0 && <div className="escolhas" role="group" aria-label={`Dezenas de ${p.nome || p.email}`}><Bolas nums={p.dezenas} /></div>}
           </li>
         ))}</ul>
       </section>
       {!travado && (
-        <section className="painel">
-          <h2>Incluir no bolão</h2>
+        <details className="painel dobra">
+          <summary><h2>Incluir pessoas</h2><small>{fora.length ? `${fora.length} fora do bolão` : 'Todas já estão no bolão'}</small></summary>
           {fora.length ? <ul className="lista">{fora.map((p) => (
             <li key={p.email}><Pessoa p={p} /><button type="button" disabled={ocupado} aria-label={`Incluir ${p.nome || p.email}`}
               onClick={() => enviar('membros', { email: p.email, participa: true })}>Incluir</button></li>
-          ))}</ul> : <p className="suave">Todas as pessoas cadastradas já estão neste bolão.</p>}
+          ))}</ul> : null}
           <a className="botao" href="#/participantes">Cadastrar outra pessoa</a>
-        </section>
+        </details>
       )}
     </>
   );
@@ -250,12 +248,10 @@ function Arquivo({ b, recarregar }) {
     executar(async () => { await api(`${url}/excluir`, { nome }); await recarregarEu(); irPara(''); avisar('Bolão excluído.'); });
   };
   return (
-    <section className="painel">
-      <h2>{b.arquivado ? 'Bolão arquivado' : 'Arquivar ou excluir'}</h2>
-      <p className="suave">{b.arquivado
-        ? 'Desarquivar devolve o bolão aos participantes como estava. O prazo continua correndo: se já passou, ele volta encerrado.'
-        : 'Arquivar esconde o bolão dos participantes e pode ser desfeito. Ninguém recebe e-mail.'}
-      {!b.arquivado && usado && ' Como já há votos ou Pix, só dá para excluir depois de arquivar.'}</p>
+    <section className="painel linha">
+      <div><h2>{b.arquivado ? 'Bolão arquivado' : usado ? 'Arquivar' : 'Arquivar ou excluir'}</h2>
+        <p className="suave">{b.arquivado ? 'Desarquivar devolve o bolão aos participantes. Se o prazo já passou, ele volta encerrado.'
+          : `Esconde dos participantes e pode ser desfeito.${usado ? ' Para excluir, arquive primeiro.' : ''}`}</p></div>
       <div className="acoes">
         <button type="button" disabled={ocupado} onClick={() => arquivar(!b.arquivado)}>{b.arquivado ? 'Desarquivar' : 'Arquivar bolão'}</button>
         {(b.arquivado || !usado) && <button type="button" className="perigo" disabled={ocupado} onClick={() => { setNome(''); setExcluindo(true); }}>Excluir de vez</button>}
@@ -318,15 +314,13 @@ function Ajustes({ b, recarregar }) {
       {b.termoAntigo && (
         <section className="painel pagamento">
           <h2>Há um termo novo</h2>
-          <p>Nele, o empate é decidido pelo horário em que você encerra a votação, sem depender da Loteria Federal, e a conta está mais bem explicada.
-            Quem já assinou precisa assinar de novo; dezenas e Pix ficam guardados.</p>
+          <p>O empate passa a ser decidido pelo horário do encerramento, sem a Loteria Federal. Quem já assinou precisa assinar de novo.</p>
           <div><button type="button" className="primario" disabled={ocupado} onClick={atualizarTermo}>Usar o termo novo</button></div>
         </section>
       )}
       <FormBolao b={b} salvar={salvar} textoBotao="Salvar mudanças" />
-      <section className="painel">
-        <h2>Encerrar a votação</h2>
-        <p className="suave">O bolão encerra sozinho no prazo. Encerrar antes trava votos e pagamentos.</p>
+      <section className="painel linha">
+        <div><h2>Encerrar a votação</h2><p className="suave">No prazo ela encerra sozinha. Antes disso, trava votos e pagamentos.</p></div>
         <button type="button" disabled={ocupado} onClick={encerrar}>Encerrar votação</button>
       </section>
       {arquivo}

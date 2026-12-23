@@ -73,13 +73,11 @@ function Pagamento({ b }) {
     <section className="painel pagamento">
       <div className="entre"><h2>Pague sua cota</h2><Selo tipo="falta">Pix não confirmado</Selo></div>
       {b.pix ? <>
-        <p className="valor">R$ {b.cota}</p>
-        <div className="chave-pix"><div><span>Chave Pix{b.pix.tipo && ` (${b.pix.tipo})`}</span><strong>{b.pix.chave}</strong></div>
+        <div className="chave-pix"><div className="valor"><span>Valor</span><strong>R$ {b.cota}</strong></div><div><span>Chave Pix{b.pix.tipo && ` (${b.pix.tipo})`}</span><strong className="copiavel">{b.pix.chave}</strong></div>
+          <div><span>Quem recebe</span><strong>{b.pix.nome}, {b.pix.banco}</strong></div>
           <button type="button" className="primario" onClick={copiar}>Copiar chave</button></div>
-        <dl><div><dt>Quem recebe</dt><dd>{b.pix.nome}</dd></div><div><dt>Banco</dt><dd>{b.pix.banco}</dd></div></dl>
-        <p>Antes de confirmar, veja no app do seu banco se o nome e o banco são esses. Depois, envie o comprovante para {b.organizador}.</p>
-      </> : <p>A cota é de R$ {b.cota}. A chave Pix ainda não foi cadastrada: combine o pagamento com {b.organizador}.</p>}
-      <p className="suave pequeno">Pague até {dataBR(b.prazo)}. Este aviso some quando o organizador confirmar o recebimento.</p>
+        <p className="suave">Confira o nome e o banco antes de confirmar. Depois, envie o comprovante para {b.organizador} até {dataBR(b.prazo)}.</p>
+      </> : <p>A cota é de R$ {b.cota}. A chave Pix ainda não foi cadastrada: combine o pagamento com {b.organizador} até {dataBR(b.prazo)}.</p>}
     </section>
   );
 }
@@ -137,8 +135,8 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
     {antes && (
       <section className="painel pagamento">
         <div className="entre"><h2>O termo mudou: assine de novo</h2><Selo tipo="falta">Voto sem validade</Selo></div>
-        <p>Você assinou a versão anterior em {dataBR(antes.em)}. Seu voto só conta se você ler o termo atual e assinar de novo até {dataBR(b.prazo)}.
-          {antes.dezenas.length > 0 && ' Suas dezenas continuam marcadas abaixo.'}{b.pago && ' Seu Pix continua confirmado.'}</p>
+        <p>Seu voto só volta a valer se você assinar de novo até {dataBR(b.prazo)}.
+          {antes.dezenas.length > 0 && ' Suas dezenas continuam marcadas.'}{b.pago && ' Seu Pix continua confirmado.'}</p>
         {faltam > 0 ? <p className="suave">Antes, marque {b.dezenas} dezenas no volante.</p>
           : <div><button type="button" className="primario" disabled={ocupado} onClick={() => setAssinando(true)}>Ler o termo e assinar</button></div>}
       </section>
@@ -146,9 +144,8 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
     <div className="votacao">
       <Volante loteria={b.loteria} concurso={b.concurso} max={b.max} qtd={b.dezenas} nums={voto.nums} auto={voto.auto} aoMarcar={marcar} />
       <section className="painel resumo">
-        <div className="entre"><h2>Seu voto</h2>
+        <div className="entre"><h2>Seu voto</h2><span aria-live="polite"><Selo tipo={faltam ? 'falta' : 'ok'}>{voto.nums.length} de {b.dezenas}</Selo></span>
           {voto.nums.length > 0 && <button type="button" className="texto" onClick={limpar}><Icone nome="limpar" tam={18} />Limpar</button>}</div>
-        <p aria-live="polite"><Selo tipo={faltam ? 'falta' : 'ok'}>{voto.nums.length} de {b.dezenas} marcadas</Selo></p>
         <Marcadas nums={voto.nums} qtd={b.dezenas} />
         <div className="voto-acoes">
           <button type="button" onClick={sortear}><Icone nome="dado" />{rotuloSurpresinha(voto, b.dezenas)}</button>
@@ -157,10 +154,9 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
             {faltam > 0 ? `Faltam ${faltam}` : !mudou ? 'Voto salvo' : m ? 'Salvar novo voto' : antes ? 'Assinar de novo' : 'Assinar e votar'}
           </button>
         </div>
-        {m ? <p className="suave pequeno">Assinado por {m.nome} em {dataBR(m.em)}. Salvar um novo voto assina o termo de novo.{' '}
-          <button type="button" className="link" disabled={faltam > 0} onClick={() => setAssinando(true)}>Ver termo e meus dados</button></p>
-          : <p className="suave pequeno">Depois de marcar, você lê o termo e assina com nome e CPF.</p>}
-        <p className="suave pequeno">Dá para mudar o voto até {dataBR(b.prazo)}.</p>
+        {m ? <p className="suave pequeno">{mudou ? 'Salvar o novo voto assina o termo de novo.' : `Assinado em ${dataBR(m.em)}.`} Dá para mudar até {dataBR(b.prazo)}.{' '}
+          <button type="button" className="link" disabled={faltam > 0} onClick={() => setAssinando(true)}>Ver termo</button></p>
+          : <p className="suave pequeno">Depois você lê o termo e assina. Dá para mudar o voto até {dataBR(b.prazo)}.</p>}
       </section>
       {assinando && <Assinatura b={b} nums={voto.nums} ocupado={ocupado} assinar={assinar} aoFechar={() => setAssinando(false)} />}
     </div>

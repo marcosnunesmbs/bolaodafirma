@@ -68,8 +68,6 @@ export const dz = (n) => String(n).padStart(2, '0');
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const FUSO = { timeZone: 'America/Sao_Paulo' };
 export const dataBR = (iso) => new Date(iso).toLocaleString('pt-BR', { ...FUSO, dateStyle: 'short', timeStyle: 'short' }).replace(', ', ' às ');
-export const dataLonga = (iso) => new Date(iso).toLocaleString('pt-BR', { ...FUSO, weekday: 'long', day: 'numeric', month: 'long',
-  year: 'numeric', hour: '2-digit', minute: '2-digit' });
 // campos datetime-local sempre no horário de Brasília, seja qual for o fuso do aparelho
 export const paraCampo = (iso) => (iso ? new Date(iso).toLocaleString('sv-SE', FUSO).slice(0, 16).replace(' ', 'T') : '');
 export const deCampo = (v) => `${v}:00-03:00`;

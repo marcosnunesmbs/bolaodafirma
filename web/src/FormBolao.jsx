@@ -3,6 +3,13 @@ import { api, deCampo, irPara, paraCampo, useAcao, useApp, useDados } from './ap
 import { centavos, cotaPara, pessoasDaCota, reais, textoCota } from './cota.js';
 import { Campo, Carregando, Trevo } from './ui.jsx';
 
+/** Parte do formulário que abre e fecha. Um campo com erro abre a parte em que está, para o navegador poder mostrá-lo. */
+const Dobra = ({ titulo, resumo, aberta, children, ...resto }) => (
+  <details className="painel dobra" open={aberta} onInvalidCapture={(e) => { e.currentTarget.open = true; }} {...resto}>
+    <summary><h2>{titulo}</h2><small>{resumo}</small></summary>{children}
+  </details>
+);
+
 /**
  * Formulário usado para criar e para editar. `children` entra antes do botão.
  * `selecionados` é quantas pessoas estão marcadas na criação: a divisão acompanha esse número até alguém digitar outro.
@@ -32,8 +39,8 @@ export function FormBolao({ b = {}, salvar, textoBotao, selecionados, children }
   };
   return (
     <form className="pilha" onSubmit={enviar}>
-      <section className="painel">
-        <fieldset className="loterias"><legend>Loteria</legend>
+      <Dobra titulo="Bolão" resumo={mod.nome} aberta>
+        <fieldset className="loterias"><legend className="oculto">Loteria</legend>
           {Object.entries(modalidades).map(([k, m]) => (
             <label key={k} data-loteria={k}><input type="radio" name="modalidade" checked={f.modalidade === k}
               onChange={() => recalcular({ modalidade: k, dezenas: m.min })} /><Trevo />{m.nome}</label>
@@ -44,39 +51,32 @@ export function FormBolao({ b = {}, salvar, textoBotao, selecionados, children }
           <Campo rotulo="Concurso"><input required maxLength={80} placeholder="Mega da Virada 2027" {...campo('concurso')} /></Campo>
           <Campo rotulo="Prazo da votação (Brasília)"><input type="datetime-local" required {...campo('prazo')} /></Campo>
           <Campo rotulo="Data e hora do sorteio (Brasília)"><input type="datetime-local" required {...campo('sorteio')} /></Campo>
-          <Campo className="cheio" rotulo="Nome do organizador" dica="Aparece no termo, como quem recebe o Pix e registra a aposta.">
-            <input required maxLength={120} {...campo('organizador')} /></Campo>
+          <Campo rotulo="Organizador (aparece no termo)"><input required maxLength={120} {...campo('organizador')} /></Campo>
         </div>
-      </section>
-      <section className="painel" data-loteria={f.modalidade}>
-        <h2>Bilhete e cota</h2>
+      </Dobra>
+      <Dobra titulo="Bilhete e cota" resumo={`${f.dezenas || '?'} dezenas, R$ ${cota || '?'} por pessoa`} aberta={!b.id} data-loteria={f.modalidade}>
         <div className="campos">
-          <Campo rotulo="Dezenas na aposta" dica={`De ${mod.min} a ${mod.ate}. Cada pessoa vota nessa quantidade.`}>
+          <Campo rotulo="Dezenas na aposta" dica={`De ${mod.min} a ${mod.ate}`}>
             <input type="number" required min={mod.min} max={mod.ate} value={f.dezenas} onChange={(e) => recalcular({ dezenas: e.target.value })} /></Campo>
-          <Campo rotulo="Pessoas que vão dividir" dica={selecionados !== undefined && f.cotistas === null ? 'Acompanha quem você marcar abaixo.' : 'Quem vai pagar a cota.'}>
+          <Campo rotulo="Pessoas que vão dividir" dica={selecionados !== undefined && f.cotistas === null ? 'Acompanha quem você marcar abaixo.' : undefined}>
             <input type="number" required min={1} max={1000} value={pessoas} onChange={(e) => recalcular({ cotistas: e.target.value })} /></Campo>
-          <Campo rotulo="Valor da cota (R$)" dica="Calculado sozinho. Mude só se precisar.">
+          <Campo rotulo="Valor da cota (R$)" dica="Calculado sozinho">
             <input required inputMode="decimal" pattern="\d{1,6}(,\d{2})?" value={cota} onChange={(e) => setF({ ...f, cota: e.target.value })} /></Campo>
         </div>
-        <div className="conta-cota" aria-live="polite">
-          <div><span>Bilhete de {f.dezenas || '?'} dezenas</span><strong>{valor ? reais(valor) : 'R$ ?'}</strong></div><b aria-hidden="true">÷</b>
-          <div><span>Dividido por</span><strong>{pessoas || '?'} {Number(pessoas) === 1 ? 'pessoa' : 'pessoas'}</strong></div><b aria-hidden="true">=</b>
-          <div className="final"><span>Cada um paga</span><strong>R$ {cota || '?'}</strong></div>
-        </div>
+        <p className="conta-cota" aria-live="polite">Bilhete de <strong>{valor ? reais(valor) : 'R$ ?'}</strong> para {pessoas || '?'} {Number(pessoas) === 1 ? 'pessoa' : 'pessoas'}:
+          {' '}<strong>R$ {cota || '?'}</strong> cada.</p>
         {valor && total > 0 && total !== valor && <p className={total < valor ? 'nota' : 'suave pequeno'}>
           {total < valor ? `Com essa cota faltam ${reais(valor - total)} para pagar o bilhete.` : `Somando as cotas, sobram ${reais(total - valor)}.`}
           {cota !== calculada && calculada && <> <button type="button" className="link" onClick={() => recalcular({})}>Usar R$ {calculada}</button></>}</p>}
-        <p className="suave pequeno">Aposta simples da {mod.nome}: {reais(mod.preco)}. Confira o preço na Caixa antes de enviar o link.</p>
-      </section>
-      <section className="painel">
-        <h2>Pix para receber as cotas</h2>
-        <p className="suave">Aparece para quem está no bolão e ainda não pagou. Mudar aqui não invalida assinaturas.</p>
+        <p className="suave pequeno">Aposta simples da {mod.nome}: {reais(mod.preco)}. Confira na Caixa se não mudou.</p>
+      </Dobra>
+      <Dobra titulo="Pix para receber as cotas" resumo={f.pixChave ? `${f.pixNome}, ${f.pixBanco}` : 'Não cadastrado'} aberta={!b.id}>
         <div className="campos">
-          <Campo rotulo="Chave Pix" dica="CPF, CNPJ, celular com DDD, e-mail ou chave aleatória."><input required={temPix} maxLength={80} autoComplete="off" {...campo('pixChave')} /></Campo>
-          <Campo rotulo="Nome de quem recebe" dica="Igual ao que aparece no app do banco."><input required={temPix} maxLength={120} autoComplete="off" {...campo('pixNome')} /></Campo>
+          <Campo rotulo="Chave Pix" dica="Quem está no bolão vê esta chave"><input required={temPix} maxLength={80} autoComplete="off" {...campo('pixChave')} /></Campo>
+          <Campo rotulo="Nome de quem recebe" dica="Como aparece no app do banco"><input required={temPix} maxLength={120} autoComplete="off" {...campo('pixNome')} /></Campo>
           <Campo rotulo="Banco"><input required={temPix} maxLength={60} autoComplete="off" {...campo('pixBanco')} /></Campo>
         </div>
-      </section>
+      </Dobra>
       {children}
       <div><button className="primario grande" disabled={ocupado}>{textoBotao}</button></div>
     </form>
@@ -101,7 +101,6 @@ export default function NovoBolao() {
       }}>
         <section className="painel">
           <h2>Quem participa ({lista.length - fora.length} de {lista.length})</h2>
-          <p className="suave">Você pode mudar esta lista depois, até o encerramento.</p>
           <div className="campos juntos">{lista.map((p) => (
             <label className="check" key={p.email}><input type="checkbox" checked={!fora.includes(p.email)}
               onChange={(e) => setFora(e.target.checked ? fora.filter((x) => x !== p.email) : [...fora, p.email])} />{p.nome || p.email}</label>

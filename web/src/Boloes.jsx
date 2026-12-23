@@ -19,7 +19,7 @@ function Cartao({ b }) {
         <dl>
           <div><dt>Cota</dt><dd>R$ {b.cota}</dd></div>
           <div><dt>{b.encerrado ? 'Prazo' : 'Votação até'}</dt><dd>{dataBR(b.prazo)}</dd></div>
-          {b.sorteio && <div><dt>Sorteio</dt><dd>{dataBR(b.sorteio)}{d > 0 && <small>em {plural(d, 'dia', 'dias')}</small>}</dd></div>}
+          {b.sorteio && <div><dt>Sorteio</dt><dd>{dataBR(b.sorteio)}{d > 0 && <small> (em {plural(d, 'dia', 'dias')})</small>}</dd></div>}
         </dl>
       </div>
     </a>

@@ -460,7 +460,8 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     // o hash cobre os dados completos, então é o mesmo para todos que abrirem
     const hash = sha256(JSON.stringify({ termo: termOf(b), seed: b.semente,
       pessoas: sigs.map((s) => [s.email, s.name, decrypt(s.cpf), s.numbers, s.signed_at, s.ip, Boolean(s.pago)]) }));
-    res.send(documentHTML({ title: b.nome, contest: b.concurso, term: termOf(b), people, result: currentResult(b), seed: b.semente, settlement: settlement(b),
+    res.send(documentHTML({ title: b.nome, contest: b.concurso, modalidade: b.modalidade, dezenas: b.dezenas, cota: b.cota,
+      valor: b.valor, sorteio: b.sorteio, encerrado: b.encerrado_em && b.encerrado_em < b.prazo ? b.encerrado_em : b.prazo, term: termOf(b), people, result: currentResult(b), seed: b.semente, settlement: settlement(b),
       organizer: b.organizador, termHash: termHashOf(b), hash }));
   });
 

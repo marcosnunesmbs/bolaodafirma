@@ -268,6 +268,21 @@ test('termo 2: o texto já assinado não mudou', () => {
   assert.equal(createHash('sha256').update(termOf(p).join('\n')).digest('hex'), 'b7506047c0d383394883dba5813ff0a6d7416f6e2c8faf217ff12786a22d83d2');
 });
 
+test('documento final: cada loteria tem sua cor e seu volante', async (t) => {
+  const { call, login, assinar } = await subir(t);
+  const admin = await login('admin@ex.com');
+  for (const [modalidade, dezenas, cor, max] of [['mega', 6, '#16754b', 60], ['quina', 5, '#5a2a92', 80], ['lotofacil', 15, '#a01a78', 25], ['dupla', 6, '#a8202f', 50]]) {
+    const { id } = (await call('/api/admin/boloes', { ...bolao, nome: '<b>x', modalidade, dezenas, membros: ['admin@ex.com'] }, admin)).json;
+    await assinar(id, { nome: 'Admin da Silva', cpf: '529.982.247-25', dezenas: Array.from({ length: dezenas }, (_, i) => i + 1), aceito: true }, admin);
+    await call(`/api/admin/boloes/${id}/pix`, { email: 'admin@ex.com', pago: true }, admin);
+    await call(`/api/admin/boloes/${id}/encerrar`, {}, admin);
+    const doc = (await call(`/boloes/${id}/documento`, null, admin)).text;
+    const volante = /<div class="volante".*?<\/div>/s.exec(doc)[0];
+    assert.ok(doc.includes(`--cor:${cor}`) && !doc.includes('<b>x'));
+    assert.deepEqual([volante.split('<span').length - 1, volante.split('class="marcada"').length - 1], [max, dezenas]);
+  }
+});
+
 test('sobra: cada confirmado vê quanto recebe de volta', async (t) => {
   const { call, login, assinar } = await subir(t);
   const admin = await login('admin@ex.com');

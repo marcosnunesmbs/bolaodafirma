@@ -41,7 +41,7 @@ export default function Pessoas() {
   };
   return (
     <>
-      <div className="topo"><div><h1>Participantes</h1><p className="suave">Só entra no site quem está cadastrado aqui. Depois, inclua a pessoa em cada bolão.</p></div></div>
+      <div className="topo"><div><h1>Participantes</h1><p className="suave">Só entra no site quem está cadastrado aqui.</p></div></div>
       <div className="pilha">
         <form className="painel" onSubmit={cadastrar}>
           <div className="alternador" role="group" aria-label="Forma de cadastro">
@@ -65,7 +65,7 @@ export default function Pessoas() {
             <li key={p.email}>
               <div className="pessoa"><strong>{p.nome || p.email}</strong>{p.nome && <span>{p.email}</span>}</div>
               {p.admin && <Selo tipo="ok">Organizador</Selo>}<Selo>{plural(p.boloes, 'bolão', 'bolões')}</Selo>
-              <button type="button" className="texto" aria-label={`Editar nome de ${p.email}`} onClick={() => setEditando({ email: p.email, nome: p.nome })}>Editar nome</button>
+              <button type="button" className="texto" aria-label={`Editar nome de ${p.email}`} onClick={() => setEditando({ email: p.email, nome: p.nome })}>Editar</button>
               {!p.admin && <button type="button" className="texto perigo" aria-label={`Remover ${p.email}`} onClick={() => remover(p)}>Remover</button>}
             </li>
           ))}</ul>
