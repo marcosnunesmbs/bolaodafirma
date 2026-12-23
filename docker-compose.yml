@@ -1,0 +1,31 @@
+# Feito para o Coolify (Build Pack: Docker Compose). O domínio é configurado lá, apontando para a porta 3000.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DB_PATH: /app/data/bolao.db
+      # obrigatórias: sem elas o deploy para com erro
+      SECRET_KEY: ${SECRET_KEY:?gere uma chave de 64 caracteres e nunca troque}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?e-mail do organizador}
+      SMTP_HOST: ${SMTP_HOST:?servidor de e-mail}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:?usuario do servidor de e-mail}
+      SMTP_PASS: ${SMTP_PASS:?senha do servidor de e-mail}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      # banco com votos, assinaturas e CPFs: não apague este volume
+      - bolao-dados:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  bolao-dados:
