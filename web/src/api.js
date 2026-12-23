@@ -54,6 +54,16 @@ const ouvir = (f) => { addEventListener('hashchange', f); return () => removeEve
 export const useRota = () => useSyncExternalStore(ouvir, () => location.hash).replace(/^#\/?/, '').split('/');
 export const irPara = (rota) => { location.hash = `#/${rota}`; };
 
+/** Copia um texto. Sem a API moderna (navegador antigo ou embutido em outro app), usa uma seleção temporária. */
+export async function copiarTexto(texto) {
+  try { await navigator.clipboard.writeText(texto); return true; } catch { /* tenta do outro jeito */ }
+  const campo = Object.assign(document.createElement('textarea'), { value: texto, readOnly: true });
+  campo.style.cssText = 'position:fixed;opacity:0';
+  document.body.append(campo);
+  campo.select();
+  try { return document.execCommand('copy'); } catch { return false; } finally { campo.remove(); }
+}
+
 export const dz = (n) => String(n).padStart(2, '0');
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const FUSO = { timeZone: 'America/Sao_Paulo' };

@@ -70,6 +70,18 @@ export function validCPF(v) {
   return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
 }
 
+/** Reconhece e normaliza uma chave Pix. 11 dígitos que formam um CPF válido são CPF; celular pode vir com +55. */
+export function chavePix(v) {
+  const s = String(v ?? '').trim();
+  const limpo = s.replace(/[\s().\-/]/g, '');
+  if (s.length <= 77 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return { tipo: 'E-mail', chave: s.toLowerCase() };
+  if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s)) return { tipo: 'Chave aleatória', chave: s.toLowerCase() };
+  if (/^\d{11}$/.test(limpo) && validCPF(limpo)) return { tipo: 'CPF', chave: limpo };
+  if (/^(\+55)?[1-9]{2}9\d{8}$/.test(limpo)) return { tipo: 'Celular', chave: `+55${limpo.replace('+55', '')}` };
+  if (/^[0-9A-Z]{12}\d{2}$/i.test(limpo)) return { tipo: 'CNPJ', chave: limpo.toUpperCase() };
+  return null;
+}
+
 export function validNumbers(a, qtd = 10, max = 60) {
   return Array.isArray(a) && a.length === qtd && new Set(a).size === qtd &&
     a.every((n) => Number.isInteger(n) && n >= 1 && n <= max);

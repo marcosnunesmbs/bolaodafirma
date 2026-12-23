@@ -118,6 +118,10 @@ background:radial-gradient(circle at 34% 26%,color-mix(in srgb,var(--cor) 62%,#f
 .loterias label{display:flex;align-items:center;gap:10px;min-height:58px;padding:0 14px;border:2px solid var(--linha);border-radius:12px;cursor:pointer;font:italic 800 1.3rem/1 var(--titulo);text-transform:uppercase;color:var(--cor)}
 .loterias .trevo{width:28px;flex:none}.loterias input{position:absolute;opacity:0}.loterias label:has(:checked){background:var(--cor);border-color:var(--cor);color:#fff}
 .loterias label:has(:focus-visible){outline:3px solid var(--ouro);outline-offset:2px}
+.pagamento{border:2px solid #e0ae1c}.pagamento .entre{flex-wrap:wrap;gap:6px 12px}.pagamento .valor{font-size:2rem;font-weight:700;line-height:1.1}
+.pagamento>p{max-width:70ch}.chave-pix{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:14px 16px;border-radius:12px;background:#eef3f0}
+.chave-pix>div{min-width:0;flex:1 1 220px}.chave-pix span{display:block;font-size:.9rem;color:var(--suave)}.chave-pix strong{font-size:1.15rem;overflow-wrap:anywhere;user-select:all}
+.pagamento dl{display:flex;flex-wrap:wrap;gap:10px 36px}.pagamento dt{font-size:.9rem;color:var(--suave)}.pagamento dd{font-weight:600}
 .conta-cota{display:flex;align-items:stretch;gap:12px}.conta-cota>b{align-self:center;font-size:1.5rem;color:var(--suave)}
 .conta-cota>div{flex:1;padding:14px 16px;border-radius:12px;background:#eef3f0}.conta-cota span{display:block;font-size:.9rem;color:var(--suave)}.conta-cota strong{font-size:1.3rem;white-space:nowrap}
 .conta-cota .final{background:var(--cor);color:#fff}.conta-cota .final span{color:#fff}
@@ -150,7 +154,7 @@ background:radial-gradient(circle at 34% 26%,color-mix(in srgb,var(--cor) 62%,#f
 .app:not(:has(.menu-itens)){--rodape:env(safe-area-inset-bottom)}
 #tela{padding:18px 16px calc(var(--rodape) + 28px)}.painel{padding:18px}.topo .botao{display:none}
 .capa{padding:16px 18px}.voltar{margin-top:-12px;margin-bottom:0}.capa dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:10px}.sorteio{gap:10px;margin-top:12px;padding-top:12px}
-.conta-cota{flex-direction:column;gap:4px}.conta-cota>div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.conta-cota>b{line-height:1}
+.conta-cota{flex-direction:column;gap:4px}.conta-cota>div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.conta-cota>b{line-height:1}.chave-pix button{width:100%}.pilha:has(.voto-acoes)>.pagamento:last-child{margin-bottom:70px}.pilha:has(.voto-acoes)>.votacao:not(:last-child){padding-bottom:0}
 .relogio{width:100%}.relogio div{flex:1;width:auto;padding:5px 4px 4px}.relogio strong{font-size:1.4rem}
 .abas{margin:6px -16px 16px;padding:0 8px}
 .papel{padding:22px 14px 18px;background:var(--papel)}.numeros{grid-template-columns:repeat(var(--cols-cel),minmax(0,1fr));gap:7px}

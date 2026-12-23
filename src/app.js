@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { openDB } from './db.js';
 import { sha256, validCPF, validNumbers, result, termOf, termHashOf, MODALIDADES, FONTE_PADRAO, precoAposta,
-  acerto, VERSAO_TERMO } from './rules.js';
+  acerto, chavePix, VERSAO_TERMO } from './rules.js';
 import { documentHTML } from './document.js';
 
 const validEmail = (e) => e.length <= 254 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(e);
@@ -185,7 +185,8 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       ...summary(b, req.email), termo: termOf(b), votos: ranking(b), acerto: settlement(b),
       minha: mine ? { nome: mine.name, cpf: decrypt(mine.cpf), dezenas: JSON.parse(mine.numbers), em: mine.signed_at } : null,
       resultado: r && { escolhidos: r.escolhidos, empate: r.empate, semente: b.semente },
-      organizador: req.isAdmin ? b.organizador : undefined,
+      organizador: b.organizador,
+      pix: b.pix_chave ? { chave: b.pix_chave, tipo: chavePix(b.pix_chave)?.tipo, nome: b.pix_nome, banco: b.pix_banco } : null,
       fonte: req.isAdmin ? b.fonte : undefined,
       lista: req.isAdmin ? all(`SELECT p.email, p.nome, m.email IS NOT NULL participa, m.pago FROM pessoas p
         LEFT JOIN membros m ON m.email=p.email AND m.bolao=? ORDER BY p.nome='', p.nome COLLATE NOCASE, p.email`, b.id)
@@ -276,6 +277,17 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     if (p.organizador.length < 3 || p.organizador.length > 120) return { erro: 'Informe o nome do organizador.' };
     if (p.fonte.length > 300) return { erro: 'A fonte de desempate ficou longa demais.' };
     if (Number.isNaN(prazo.getTime()) || prazo <= now()) return { erro: 'O prazo precisa ser uma data futura.' };
+    // Pix é opcional, mas a chave só entra com nome e banco, que são o que a pessoa confere antes de pagar
+    const pix = { chave: text(body?.pixChave), nome: text(body?.pixNome), banco: text(body?.pixBanco) };
+    const chave = chavePix(pix.chave);
+    if (pix.chave || pix.nome || pix.banco) {
+      if (!chave) return { erro: 'Chave Pix inválida. Use CPF, CNPJ, celular com DDD, e-mail ou chave aleatória.' };
+      if (pix.nome.length < 3 || pix.nome.length > 120) return { erro: 'Informe o nome de quem recebe o Pix.' };
+      if (pix.banco.length < 2 || pix.banco.length > 60) return { erro: 'Informe o banco de quem recebe o Pix.' };
+    }
+    p.pixChave = chave?.chave ?? null;
+    p.pixNome = chave ? pix.nome : null;
+    p.pixBanco = chave ? pix.banco : null;
     const sorteio = new Date(String(body?.sorteio || ''));
     if (Number.isNaN(sorteio.getTime()) || sorteio <= prazo) return { erro: 'O sorteio precisa ser depois do prazo da votação.' };
     return { p: { ...p, valor: precoAposta(p.modalidade, p.dezenas), prazo: prazo.toISOString(), sorteio: sorteio.toISOString() } };
@@ -289,9 +301,10 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       return res.status(400).json({ erro: 'Há participante que não está cadastrado.' });
     let id;
     transaction(() => {
-      id = Number(run(`INSERT INTO boloes(nome,concurso,modalidade,dezenas,cota,organizador,fonte,prazo,sorteio,valor,cotistas,versao,criado_em)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, p.nome, p.concurso, p.modalidade, p.dezenas, p.cota, p.organizador, p.fonte, p.prazo, p.sorteio,
-        p.valor, p.cotistas, VERSAO_TERMO,
+      id = Number(run(`INSERT INTO boloes(nome,concurso,modalidade,dezenas,cota,organizador,fonte,prazo,sorteio,valor,cotistas,versao,
+        pix_chave,pix_nome,pix_banco,criado_em)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, p.nome, p.concurso, p.modalidade, p.dezenas, p.cota, p.organizador, p.fonte, p.prazo, p.sorteio,
+        p.valor, p.cotistas, VERSAO_TERMO, p.pixChave, p.pixNome, p.pixBanco,
         now().toISOString()).lastInsertRowid);
       for (const e of members) run('INSERT INTO membros(bolao,email) VALUES(?,?)', id, e);
       log(req.email, 'criou bolao', `bolao=${id}`);
@@ -311,8 +324,9 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     if (lost && req.body.confirmar !== true)
       return res.status(409).json({ confirmar: true,
         erro: `Isso muda o termo e invalida ${lost} assinatura(s). Quem já assinou terá de assinar de novo.` });
-    run('UPDATE boloes SET nome=?,concurso=?,modalidade=?,dezenas=?,cota=?,organizador=?,fonte=?,prazo=?,sorteio=?,valor=?,cotistas=?,versao=? WHERE id=?',
-      p.nome, p.concurso, p.modalidade, p.dezenas, p.cota, p.organizador, p.fonte, p.prazo, p.sorteio, p.valor, p.cotistas, p.versao, b.id);
+    run('UPDATE boloes SET nome=?,concurso=?,modalidade=?,dezenas=?,cota=?,organizador=?,fonte=?,prazo=?,sorteio=?,valor=?,cotistas=?,versao=?,pix_chave=?,pix_nome=?,pix_banco=? WHERE id=?',
+      p.nome, p.concurso, p.modalidade, p.dezenas, p.cota, p.organizador, p.fonte, p.prazo, p.sorteio, p.valor, p.cotistas, p.versao,
+      p.pixChave, p.pixNome, p.pixBanco, b.id);
     log(req.email, 'editou bolao', `bolao=${b.id} ${JSON.stringify(p)}`);
     res.json({ ok: true });
   });

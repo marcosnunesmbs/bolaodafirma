@@ -51,6 +51,10 @@ export function openDB(now) {
     db.exec('ALTER TABLE boloes ADD COLUMN versao INTEGER NOT NULL DEFAULT 1');
   if (!db.prepare('PRAGMA table_info(boloes)').all().some((c) => c.name === 'arquivado_em'))
     db.exec('ALTER TABLE boloes ADD COLUMN arquivado_em TEXT');
+  // dados para receber o Pix; não fazem parte do termo
+  if (!db.prepare('PRAGMA table_info(boloes)').all().some((c) => c.name === 'pix_chave'))
+    db.exec(`BEGIN; ALTER TABLE boloes ADD COLUMN pix_chave TEXT; ALTER TABLE boloes ADD COLUMN pix_nome TEXT;
+      ALTER TABLE boloes ADD COLUMN pix_banco TEXT; COMMIT;`);
   db.prepare("INSERT OR IGNORE INTO pessoas VALUES(?,'',?)").run(config.admin, now().toISOString());
   return db;
 }

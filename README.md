@@ -22,6 +22,7 @@ Testes: `npm test`.
 1. Entre com o e-mail de `ADMIN_EMAIL` (o único que fica no `.env`).
 2. Em **Participantes**, cadastre as pessoas. Só entra no site quem está cadastrado.
 3. Em **Novo bolão**, informe loteria, concurso, dezenas, quantas pessoas dividem, prazo, data do sorteio e quem participa. Envie o link do site ao grupo.
+   Cadastre também a chave Pix, o nome e o banco de quem recebe: quem não pagou vê esses dados em **Meu voto**.
 4. Em **Participantes e Pix**, marque quem pagou **antes do prazo**. Só contam os votos de quem assinou e pagou.
 5. Em **Meu voto**, cada um marca o volante. A surpresinha sorteia tudo ou só completa o que falta. Depois, lê o termo e assina.
 6. Em **Mais votados**, todos acompanham a prévia. Ela conta quem já assinou; o resultado final conta só quem também pagou.

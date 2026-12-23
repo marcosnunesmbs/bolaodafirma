@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, dataBR, dz, useAcao, useApp } from './api.js';
+import { api, copiarTexto, dataBR, dz, useAcao, useApp } from './api.js';
 import { alternar, mesmasDezenas, novoVoto, rotuloSurpresinha, surpresinha } from './voto.js';
 import { Campo, Icone, Janela, Selo, Trevo } from './ui.jsx';
 
@@ -62,6 +62,28 @@ export function Volante({ loteria, concurso, max, qtd, nums, auto = [], fracas =
   );
 }
 
+/** Dados para pagar a cota. Some quando o organizador confirma o Pix. */
+function Pagamento({ b }) {
+  const { avisar } = useApp();
+  const copiar = async () => {
+    if (await copiarTexto(b.pix.chave)) avisar('Chave Pix copiada.');
+    else avisar('Não deu para copiar. Selecione a chave e copie.', { erro: true });
+  };
+  return (
+    <section className="painel pagamento">
+      <div className="entre"><h2>Pague sua cota</h2><Selo tipo="falta">Pix não confirmado</Selo></div>
+      {b.pix ? <>
+        <p className="valor">R$ {b.cota}</p>
+        <div className="chave-pix"><div><span>Chave Pix{b.pix.tipo && ` (${b.pix.tipo})`}</span><strong>{b.pix.chave}</strong></div>
+          <button type="button" className="primario" onClick={copiar}>Copiar chave</button></div>
+        <dl><div><dt>Quem recebe</dt><dd>{b.pix.nome}</dd></div><div><dt>Banco</dt><dd>{b.pix.banco}</dd></div></dl>
+        <p>Antes de confirmar, veja no app do seu banco se o nome e o banco são esses. Depois, envie o comprovante para {b.organizador}.</p>
+      </> : <p>A cota é de R$ {b.cota}. A chave Pix ainda não foi cadastrada: combine o pagamento com {b.organizador}.</p>}
+      <p className="suave pequeno">Pague até {dataBR(b.prazo)}. Este aviso some quando o organizador confirmar o recebimento.</p>
+    </section>
+  );
+}
+
 /** Aba "Meu voto". O rascunho mora na tela do bolão, para não se perder ao trocar de aba. */
 export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
   const { avisar } = useApp();
@@ -103,10 +125,14 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
     await recarregar();
     setRascunho(null);
     setAssinando(false);
-    avisar('Voto assinado. Você pode mudar até o encerramento.');
+    avisar(b.pago ? 'Voto assinado. Você pode mudar até o encerramento.' : 'Voto assinado. Agora falta pagar a cota.');
+    if (!b.pago && !m) document.querySelector('.pagamento')?.scrollIntoView({ block: 'center' });
   });
 
-  return (
+  // quem já votou vê o pagamento primeiro; quem não votou, depois do volante
+  const pagamento = !b.pago && <Pagamento b={b} />;
+  return (<>
+    {m && pagamento}
     <div className="votacao">
       <Volante loteria={b.loteria} concurso={b.concurso} max={b.max} qtd={b.dezenas} nums={voto.nums} auto={voto.auto} aoMarcar={marcar} />
       <section className="painel resumo">
@@ -128,7 +154,8 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
       </section>
       {assinando && <Assinatura b={b} nums={voto.nums} ocupado={ocupado} assinar={assinar} aoFechar={() => setAssinando(false)} />}
     </div>
-  );
+    {!m && pagamento}
+  </>);
 }
 
 const Termo = ({ itens }) => <ol className="termo">{itens.map((t) => <li key={t}>{t}</li>)}</ol>;

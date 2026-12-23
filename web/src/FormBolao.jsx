@@ -12,7 +12,9 @@ export function FormBolao({ b = {}, salvar, textoBotao, selecionados, children }
   const [ocupado, executar] = useAcao();
   const [f, setF] = useState(() => ({ nome: b.nome || '', concurso: b.concurso || '', modalidade: b.modalidade || 'mega',
     dezenas: b.dezenas || modalidades.mega.min, cotistas: b.id ? pessoasDaCota(b) : null, cota: null, prazo: paraCampo(b.prazo), sorteio: paraCampo(b.sorteio),
-    organizador: b.organizador || '', fonte: b.fonte || fontePadrao }));
+    organizador: b.organizador || '', fonte: b.fonte || fontePadrao,
+    pixChave: b.pix?.chave || '', pixNome: b.pix?.nome || '', pixBanco: b.pix?.banco || '' }));
+  const temPix = Boolean(f.pixChave || f.pixNome || f.pixBanco);
   const campo = (k) => ({ value: f[k], onChange: (e) => setF({ ...f, [k]: e.target.value }) });
   const mod = modalidades[f.modalidade];
   const valor = mod.precos[f.dezenas];
@@ -69,6 +71,15 @@ export function FormBolao({ b = {}, salvar, textoBotao, selecionados, children }
           {cota !== calculada && calculada && <> <button type="button" className="link" onClick={() => recalcular({})}>Usar R$ {calculada}</button></>}</p>}
         <p className="suave pequeno">Aposta simples da {mod.nome}: {reais(mod.preco)}. Confira o preço na Caixa antes de enviar o link.</p>
       </section>
+      <section className="painel">
+        <h2>Pix para receber as cotas</h2>
+        <p className="suave">Aparece para quem está no bolão e ainda não pagou. Mudar aqui não invalida assinaturas.</p>
+        <div className="campos">
+          <Campo rotulo="Chave Pix" dica="CPF, CNPJ, celular com DDD, e-mail ou chave aleatória."><input required={temPix} maxLength={80} autoComplete="off" {...campo('pixChave')} /></Campo>
+          <Campo rotulo="Nome de quem recebe" dica="Igual ao que aparece no app do banco."><input required={temPix} maxLength={120} autoComplete="off" {...campo('pixNome')} /></Campo>
+          <Campo rotulo="Banco"><input required={temPix} maxLength={60} autoComplete="off" {...campo('pixBanco')} /></Campo>
+        </div>
+      </section>
       {children}
       <div><button className="primario grande" disabled={ocupado}>{textoBotao}</button></div>
     </form>
@@ -85,7 +96,7 @@ export default function NovoBolao() {
   return (
     <>
       <div className="topo"><h1>Novo bolão</h1></div>
-      <FormBolao b={{ organizador: ultimo.dados?.organizador }} selecionados={lista.length - fora.length} textoBotao="Criar bolão" salvar={async (dados) => {
+      <FormBolao b={{ organizador: ultimo.dados?.organizador, pix: ultimo.dados?.pix }} selecionados={lista.length - fora.length} textoBotao="Criar bolão" salvar={async (dados) => {
         const { id } = await api('/api/admin/boloes', { ...dados, membros: lista.map((p) => p.email).filter((e) => !fora.includes(e)) });
         await recarregarEu();
         irPara(`bolao/${id}/participantes`);

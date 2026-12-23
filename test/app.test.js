@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 Object.assign(process.env, { SECRET_KEY: 'x'.repeat(40), ADMIN_EMAIL: 'admin@ex.com', DB_PATH: ':memory:' });
 for (const k of ['PARTICIPANTES', 'ORGANIZADOR_NOME']) delete process.env[k];
 const { createApp } = await import('../src/app.js');
-const { result, validCPF, validNumbers, precoAposta, acerto, reais } = await import('../src/rules.js');
+const { result, validCPF, validNumbers, precoAposta, acerto, reais, chavePix } = await import('../src/rules.js');
 
 const dez = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const bolao = { nome: 'Virada', concurso: 'Mega da Virada 2026', modalidade: 'mega', dezenas: 10, cota: '63', cotistas: 20,
@@ -58,6 +58,34 @@ test('preço do bilhete bate com a tabela da Caixa', () => {
   assert.deepEqual(acerto(b, 12), { falta: 0, sobra: 15120, cada: 1260 });
   assert.deepEqual(acerto({ valor: 126000, cota: '114,55' }, 11), { falta: 0, sobra: 5, cada: 0 }); // só arredondamento
   assert.deepEqual(acerto(b, 0), { falta: 75600, sobra: 0, cada: 0 });
+});
+
+test('chave Pix: reconhece o tipo e normaliza', () => {
+  for (const [v, tipo, chave] of [['529.982.247-25', 'CPF', '52998224725'], ['(61) 99999-1234', 'Celular', '+5561999991234'],
+    ['+55 61 99999-1234', 'Celular', '+5561999991234'], ['Fulano@Ex.com', 'E-mail', 'fulano@ex.com'],
+    ['11.222.333/0001-81', 'CNPJ', '11222333000181'], ['12.ABC.345/01DE-35', 'CNPJ', '12ABC34501DE35'],
+    ['123E4567-e89b-12d3-a456-426614174000', 'Chave aleatória', '123e4567-e89b-12d3-a456-426614174000']])
+    assert.deepEqual(chavePix(v), { tipo, chave });
+  for (const v of ['', '123', '111.111.111-11', 'fulano@', null]) assert.equal(chavePix(v), null);
+});
+
+test('Pix do bolão: só para quem participa, e mudar não invalida assinatura', async (t) => {
+  const { call, login, assinar } = await subir(t);
+  const admin = await login('admin@ex.com');
+  await call('/api/admin/pessoas', { pessoas: [{ email: 'ana@ex.com' }, { email: 'beto@ex.com' }] }, admin);
+  const ana = await login('ana@ex.com');
+  const { id } = (await call('/api/admin/boloes', { ...bolao, membros: ['ana@ex.com'] }, admin)).json;
+  assert.equal((await call(`/api/boloes/${id}`, null, ana)).json.pix, null);
+  await assinar(id, { nome: 'Ana da Silva', cpf: '529.982.247-25', dezenas: dez, aceito: true }, ana);
+  const pix = { pixChave: '(61) 99999-1234', pixNome: 'Fulano de Tal', pixBanco: 'Banco X' };
+  const adm = `/api/admin/boloes/${id}`;
+  assert.equal((await call(adm, { ...bolao, ...pix, pixBanco: '' }, admin)).status, 400);
+  assert.equal((await call(adm, { ...bolao, ...pix, pixChave: 'abc' }, admin)).status, 400);
+  assert.equal((await call(adm, { ...bolao, ...pix }, admin)).status, 200);
+  const visto = (await call(`/api/boloes/${id}`, null, ana)).json;
+  assert.deepEqual(visto.pix, { chave: '+5561999991234', tipo: 'Celular', nome: 'Fulano de Tal', banco: 'Banco X' });
+  assert.ok(visto.minha);
+  assert.equal((await call(`/api/boloes/${id}`, null, await login('beto@ex.com'))).status, 404);
 });
 
 test('fluxo completo', async (t) => {
