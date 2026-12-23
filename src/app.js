@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { openDB } from './db.js';
 import { sha256, validCPF, validNumbers, result, termOf, termHashOf, MODALIDADES, FONTE_PADRAO, precoAposta,
-  acerto, chavePix, VERSAO_TERMO } from './rules.js';
+  acerto, chavePix, sementeDe, VERSAO_TERMO } from './rules.js';
 import { documentHTML } from './document.js';
 
 const validEmail = (e) => e.length <= 254 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(e);
@@ -54,10 +54,13 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
   const closed = (b) => Boolean(b.encerrado_em) || now() >= new Date(b.prazo);
   const signatures = (b) => all(`SELECT a.*, m.pago FROM assinaturas a JOIN membros m ON m.bolao=a.bolao AND m.email=a.email
     WHERE a.bolao=? AND a.term_hash=? ORDER BY a.signed_at`, b.id, termHashOf(b));
+  // Assinaturas de um termo anterior: não valem, mas servem para pedir a nova assinatura com o voto já marcado.
+  const outdated = (b) => all(`SELECT a.* FROM assinaturas a JOIN membros m ON m.bolao=a.bolao AND m.email=a.email
+    WHERE a.bolao=? AND a.term_hash<>?`, b.id, termHashOf(b));
   const currentResult = (b) => result(signatures(b).filter((s) => s.pago).map((s) => JSON.parse(s.numbers)),
     b.semente, b.dezenas, MODALIDADES[b.modalidade].max);
 
-  // Se faltou ou sobrou dinheiro do bilhete: só a versão 2 do termo combina dividir a diferença ou a sobra
+  // Se faltou ou sobrou dinheiro do bilhete: a versão 1 do termo não combina dividir a diferença ou a sobra
   const settlement = (b) => (closed(b) && b.versao >= 2 ? acerto(b, signatures(b).filter((s) => s.pago).length) : null);
 
   // Dezenas votadas, da mais para a menos votada. Com a votação aberta é uma prévia com todos que assinaram;
@@ -152,6 +155,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       max: MODALIDADES[b.modalidade].max, dezenas: b.dezenas, cota: b.cota, valor: b.valor, cotistas: b.cotistas, prazo: b.prazo, sorteio: b.sorteio, encerrado: closed(b), arquivado: Boolean(b.arquivado_em),
       total: get('SELECT count(*) n FROM membros WHERE bolao=?', b.id).n, assinaram: sigs.length,
       participo: Boolean(m), pago: Boolean(m?.pago), assinei: sigs.some((s) => s.email === email),
+      reassinar: outdated(b).some((s) => s.email === email), versao: b.versao, termoAntigo: b.versao < VERSAO_TERMO,
     };
   };
 
@@ -173,7 +177,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     const pools = req.isAdmin ? all('SELECT * FROM boloes ORDER BY id DESC')
       : all('SELECT b.* FROM boloes b JOIN membros m ON m.bolao=b.id WHERE m.email=? AND b.arquivado_em IS NULL ORDER BY b.id DESC', req.email);
     res.json({ email: req.email, admin: req.isAdmin, boloes: pools.map((b) => summary(b, req.email)),
-      modalidades: req.isAdmin ? LOTERIAS : undefined, fontePadrao: req.isAdmin ? FONTE_PADRAO : undefined });
+      modalidades: req.isAdmin ? LOTERIAS : undefined });
   });
 
   app.get('/api/boloes/:id', auth, loadPool, (req, res) => {
@@ -181,9 +185,15 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     const sigs = signatures(b);
     const mine = sigs.find((s) => s.email === req.email);
     const r = closed(b) ? currentResult(b) : null;
+    const old = outdated(b);
+    const before = old.find((s) => s.email === req.email);
+    const oldNumbers = before && JSON.parse(before.numbers);
     res.json({
       ...summary(b, req.email), termo: termOf(b), votos: ranking(b), acerto: settlement(b),
       minha: mine ? { nome: mine.name, cpf: decrypt(mine.cpf), dezenas: JSON.parse(mine.numbers), em: mine.signed_at } : null,
+      // as dezenas só voltam marcadas se ainda servirem para este bolão
+      anterior: before ? { nome: before.name, cpf: decrypt(before.cpf), em: before.signed_at,
+        dezenas: validNumbers(oldNumbers, b.dezenas, MODALIDADES[b.modalidade].max) ? oldNumbers : [] } : null,
       resultado: r && { escolhidos: r.escolhidos, empate: r.empate, semente: b.semente },
       organizador: b.organizador,
       pix: b.pix_chave ? { chave: b.pix_chave, tipo: chavePix(b.pix_chave)?.tipo, nome: b.pix_nome, banco: b.pix_banco } : null,
@@ -191,7 +201,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       lista: req.isAdmin ? all(`SELECT p.email, p.nome, m.email IS NOT NULL participa, m.pago FROM pessoas p
         LEFT JOIN membros m ON m.email=p.email AND m.bolao=? ORDER BY p.nome='', p.nome COLLATE NOCASE, p.email`, b.id)
         .map((p) => ({ email: p.email, nome: p.nome, participa: Boolean(p.participa), pago: Boolean(p.pago),
-          assinou: sigs.some((s) => s.email === p.email) })) : undefined,
+          assinou: sigs.some((s) => s.email === p.email), reassinar: old.some((s) => s.email === p.email) })) : undefined,
     });
   });
 
@@ -264,7 +274,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
   const readPool = (body) => {
     const mod = Object.hasOwn(MODALIDADES, String(body?.modalidade)) ? MODALIDADES[body.modalidade] : null;
     const p = { nome: text(body?.nome), concurso: text(body?.concurso), modalidade: body?.modalidade, dezenas: Number(body?.dezenas),
-      cota: text(body?.cota), cotistas: Number(body?.cotistas), organizador: text(body?.organizador), fonte: text(body?.fonte) || FONTE_PADRAO };
+      cota: text(body?.cota), cotistas: Number(body?.cotistas), organizador: text(body?.organizador) };
     const prazo = new Date(String(body?.prazo || ''));
     if (/^\d{1,6}$/.test(p.cota)) p.cota += ',00';
     if (!p.nome || p.nome.length > 80) return { erro: 'Dê um nome ao bolão (até 80 letras).' };
@@ -275,7 +285,6 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     if (!/^\d{1,6},\d{2}$/.test(p.cota)) return { erro: 'Informe o valor da cota, por exemplo 63,00.' };
     if (!Number.isInteger(p.cotistas) || p.cotistas < 1 || p.cotistas > 1000) return { erro: 'Informe quantas pessoas vão dividir o bilhete.' };
     if (p.organizador.length < 3 || p.organizador.length > 120) return { erro: 'Informe o nome do organizador.' };
-    if (p.fonte.length > 300) return { erro: 'A fonte de desempate ficou longa demais.' };
     if (Number.isNaN(prazo.getTime()) || prazo <= now()) return { erro: 'O prazo precisa ser uma data futura.' };
     // Pix é opcional, mas a chave só entra com nome e banco, que são o que a pessoa confere antes de pagar
     const pix = { chave: text(body?.pixChave), nome: text(body?.pixNome), banco: text(body?.pixBanco) };
@@ -303,7 +312,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     transaction(() => {
       id = Number(run(`INSERT INTO boloes(nome,concurso,modalidade,dezenas,cota,organizador,fonte,prazo,sorteio,valor,cotistas,versao,
         pix_chave,pix_nome,pix_banco,criado_em)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, p.nome, p.concurso, p.modalidade, p.dezenas, p.cota, p.organizador, p.fonte, p.prazo, p.sorteio,
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, p.nome, p.concurso, p.modalidade, p.dezenas, p.cota, p.organizador, FONTE_PADRAO, p.prazo, p.sorteio,
         p.valor, p.cotistas, VERSAO_TERMO, p.pixChave, p.pixNome, p.pixBanco,
         now().toISOString()).lastInsertRowid);
       for (const e of members) run('INSERT INTO membros(bolao,email) VALUES(?,?)', id, e);
@@ -319,6 +328,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     // o texto novo do termo só entra se ninguém tiver assinado ou se a edição já for invalidar as assinaturas
     const signed = signatures(b).length;
     p.versao = b.versao;
+    p.fonte = b.fonte; // só aparece nos termos 1 e 2
     if (!signed || termHashOf(p) !== termHashOf(b)) p.versao = VERSAO_TERMO;
     const lost = termHashOf(p) !== termHashOf(b) ? signed : 0;
     if (lost && req.body.confirmar !== true)
@@ -328,6 +338,16 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       p.nome, p.concurso, p.modalidade, p.dezenas, p.cota, p.organizador, p.fonte, p.prazo, p.sorteio, p.valor, p.cotistas, p.versao,
       p.pixChave, p.pixNome, p.pixBanco, b.id);
     log(req.email, 'editou bolao', `bolao=${b.id} ${JSON.stringify(p)}`);
+    res.json({ ok: true });
+  });
+
+  // adota o texto atual do termo num bolão já assinado: quem assinou o anterior precisa assinar de novo
+  app.post('/api/admin/boloes/:id/termo', admin, loadPool, openOnly, (req, res) => {
+    const b = req.bolao;
+    if (b.versao >= VERSAO_TERMO) return res.status(409).json({ erro: 'Este bolão já usa o termo atual.' });
+    if (!b.cotistas) return res.status(400).json({ erro: 'Salve antes os Ajustes, com quantas pessoas vão dividir o bilhete.' });
+    run('UPDATE boloes SET versao=? WHERE id=?', VERSAO_TERMO, b.id);
+    log(req.email, 'atualizou termo', `bolao=${b.id} versao=${VERSAO_TERMO}`);
     res.json({ ok: true });
   });
 
@@ -391,15 +411,22 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
   });
 
   app.post('/api/admin/boloes/:id/encerrar', admin, loadPool, (req, res) => {
-    if (!closed(req.bolao)) {
-      run('UPDATE boloes SET encerrado_em=? WHERE id=?', now().toISOString(), req.bolao.id);
-      log(req.email, 'encerrou', `bolao=${req.bolao.id}`);
+    const b = req.bolao;
+    const at = now();
+    // do termo 3 em diante, o instante do encerramento é a semente do desempate e só é gravado uma vez;
+    // se o prazo passou antes, vale o instante desta confirmação
+    const seed = b.versao >= 3 ? b.semente || sementeDe(at) : b.semente;
+    if (!closed(b) || seed !== b.semente) {
+      run('UPDATE boloes SET encerrado_em=COALESCE(encerrado_em,?), semente=? WHERE id=?', at.toISOString(), seed, b.id);
+      log(req.email, 'encerrou', `bolao=${b.id} semente=${seed || ''}`);
     }
     res.json({ ok: true });
   });
 
+  // só para os termos 1 e 2, em que a semente é um número sorteado fora do site
   app.post('/api/admin/boloes/:id/semente', admin, loadPool, (req, res) => {
     const b = req.bolao;
+    if (b.versao >= 3) return res.status(409).json({ erro: 'Neste bolão, o desempate usa o horário do encerramento.' });
     const seed = String(req.body?.semente || '').trim();
     if (!closed(b) || !currentResult(b).empate.length) return res.status(409).json({ erro: 'Não há desempate pendente.' });
     if (b.semente) return res.status(409).json({ erro: 'A semente já foi registrada e não pode mudar.' });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, dataBR, dataLonga, deCampo, dz, irPara, paraCampo, plural, useAcao, useApp, useDados } from './api.js';
+import { api, copiarTexto, dataBR, dataLonga, deCampo, dz, irPara, paraCampo, plural, useAcao, useApp, useDados } from './api.js';
 import { Barra, Bolas, Campo, Carregando, Icone, Janela, Selo, Trevo, useRestante } from './ui.jsx';
 import { centavos, pessoasDaCota, reais } from './cota.js';
 import { MeuVoto, Volante } from './Volante.jsx';
@@ -69,6 +69,9 @@ const Acerto = ({ b }) => b.acerto?.cada > 0 && (b.acerto.sobra ? (
     {' '}<strong>cada um completa {reais(b.acerto.cada)}</strong> por Pix ao organizador, antes do registro da aposta.</p>
 ));
 
+/** "20261228180003482" -> "28/12/2026 às 18:00:03,482" */
+const horaDaSemente = (s) => s.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d{3})$/, '$3/$2/$1 às $4:$5:$6,$7');
+
 function Resultado({ b, recarregar }) {
   const { eu, confirmar } = useApp();
   const [ocupado, executar] = useAcao();
@@ -79,24 +82,38 @@ function Resultado({ b, recarregar }) {
     if (!await confirmar({ titulo: `Registrar ${semente}?`, texto: 'Este número decide o empate e não pode ser mudado depois.', acao: 'Registrar' })) return;
     executar(async () => { await api(`/api/admin/boloes/${b.id}/semente`, { semente }); await recarregar(); });
   };
+  const peloHorario = b.versao >= 3;
+  const desempatar = async () => {
+    if (!await confirmar({ titulo: 'Fazer o desempate agora?', acao: 'Confirmar encerramento',
+      texto: 'O site grava a data e a hora deste instante, e elas decidem o empate. Só dá para fazer uma vez.' })) return;
+    executar(async () => { await api(`/api/admin/boloes/${b.id}/encerrar`, {}); await recarregar(); });
+  };
   return (
     <>
       <section className="painel">
         <h2>Aposta do grupo</h2>
-        {r.escolhidos ? <Bolas nums={r.escolhidos} /> : <p>{r.empate.length ? `Empate entre ${r.empate.map(dz).join(', ')}. Aguardando o número do desempate.`
+        {r.escolhidos ? <Bolas nums={r.escolhidos} /> : <p>{r.empate.length ? `Empate entre ${r.empate.map(dz).join(', ')}. ${peloHorario ? 'Aguardando o organizador confirmar o encerramento' : 'Aguardando o número do desempate'}.`
           : 'Nenhum voto confirmado: ninguém assinou e teve o Pix confirmado.'}</p>}
-        {r.semente && <p className="suave">Desempate feito com o número {r.semente}.</p>}
+        {r.semente && r.empate.length > 0 && <p className="suave">{peloHorario
+          ? `Empate entre ${r.empate.map(dz).join(', ')}, decidido pelo horário do encerramento: ${horaDaSemente(r.semente)}. A conta está no documento final.`
+          : `Desempate feito com o número ${r.semente}.`}</p>}
         <Acerto b={b} />
         <a className="botao primario" href={`/boloes/${b.id}/documento`} target="_blank" rel="noopener">Abrir documento final</a>
       </section>
-      {eu.admin && !b.arquivado && r.empate.length > 0 && !r.semente && (
+      {eu.admin && !b.arquivado && r.empate.length > 0 && !r.semente && (peloHorario ? (
+        <section className="painel">
+          <h2>Desempate</h2>
+          <p className="suave">O prazo acabou e os votos estão travados. Ao confirmar o encerramento, o horário exato decide o empate, como diz o termo.</p>
+          <div><button type="button" className="primario" disabled={ocupado} onClick={desempatar}>Confirmar encerramento e desempatar</button></div>
+        </section>
+      ) : (
         <form className="painel" onSubmit={registrar}>
           <h2>Desempate</h2>
           <Campo rotulo="Número sorteado" dica={`Use ${b.fonte}.`}>
             <input inputMode="numeric" required pattern="\d{4,10}" value={semente} onChange={(e) => setSemente(e.target.value)} /></Campo>
           <button className="primario" disabled={ocupado}>Registrar número</button>
         </form>
-      )}
+      ))}
     </>
   );
 }
@@ -148,6 +165,26 @@ function MaisVotados({ b }) {
 
 const Pessoa = ({ p }) => <div className="pessoa"><strong>{p.nome || p.email}</strong>{p.nome && <span>{p.email}</span>}</div>;
 
+/** Quem assinou um termo que mudou depois, com uma mensagem pronta para o grupo. */
+function Reassinar({ b }) {
+  const { avisar } = useApp();
+  const faltam = b.lista.filter((p) => p.participa && p.reassinar);
+  if (b.encerrado || b.arquivado || !faltam.length) return null;
+  const copiar = async () => {
+    const texto = `Pessoal, o termo do ${b.nome} mudou. Quem já votou precisa ler e assinar de novo até ${dataBR(b.prazo)}, senão o voto não conta. `
+      + `As dezenas continuam marcadas e o Pix já confirmado continua valendo. É só entrar, abrir "Meu voto" e tocar em "Ler o termo e assinar": ${location.origin}/#/bolao/${b.id}/voto`;
+    if (await copiarTexto(texto)) avisar('Mensagem copiada. Agora é só colar no grupo.');
+    else avisar('Não deu para copiar.', { erro: true });
+  };
+  return (
+    <section className="painel pagamento">
+      <h2>{plural(faltam.length, 'pessoa precisa', 'pessoas precisam')} assinar de novo</h2>
+      <p>{faltam.map((p) => p.nome || p.email).join(', ')}. O termo mudou, e o voto só conta depois da nova assinatura. O site não avisa por e-mail.</p>
+      <div><button type="button" className="primario" onClick={copiar}>Copiar mensagem para o grupo</button></div>
+    </section>
+  );
+}
+
 function Membros({ b, recarregar }) {
   const [ocupado, executar] = useAcao();
   const travado = b.encerrado || b.arquivado;
@@ -158,6 +195,7 @@ function Membros({ b, recarregar }) {
   const divisao = pessoasDaCota(b);
   return (
     <>
+      <Reassinar b={b} />
       <section className="painel">
         <h2>No bolão ({dentro.length})</h2>
         <p className="suave">{dentro.filter((p) => p.pago).length} com Pix confirmado. Só contam os votos de quem assinou e pagou.</p>
@@ -167,7 +205,7 @@ function Membros({ b, recarregar }) {
           Para dividir de novo, mude em <a href={`#/bolao/${b.id}/ajustes`}>Ajustes</a>. Isso pede nova assinatura de quem já votou.</p>}
         <ul className="lista">{dentro.map((p) => (
           <li key={p.email}><Pessoa p={p} />
-            {p.assinou ? <Selo tipo="ok">Votou</Selo> : <Selo tipo="falta">{b.encerrado ? 'Não votou' : 'Falta votar'}</Selo>}
+            {p.assinou ? <Selo tipo="ok">Votou</Selo> : p.reassinar && !b.encerrado ? <Selo tipo="falta">Falta assinar de novo</Selo> : <Selo tipo="falta">{b.encerrado ? 'Não votou' : 'Falta votar'}</Selo>}
             <label className="chave"><input type="checkbox" role="switch" checked={p.pago} disabled={travado || ocupado}
               aria-label={`Pix de ${p.nome || p.email} confirmado`} onChange={(e) => enviar('pix', { email: p.email, pago: e.target.checked })} />Pix</label>
             {!travado && <button type="button" className="texto" disabled={ocupado} aria-label={`Tirar ${p.nome || p.email} do bolão`}
@@ -263,12 +301,27 @@ function Ajustes({ b, recarregar }) {
     await recarregar();
     avisar('Bolão atualizado.');
   };
+  const atualizarTermo = async () => {
+    if (!await confirmar({ titulo: 'Usar o termo novo?', acao: 'Usar o termo novo', perigo: b.assinaram > 0,
+      texto: `Não dá para voltar ao anterior.${b.assinaram ? ` ${plural(b.assinaram, 'assinatura perde', 'assinaturas perdem')} a validade até a pessoa assinar de novo.` : ''}` })) return;
+    executar(async () => { await api(`${url}/termo`, {}); await recarregar(); irPara(`bolao/${b.id}/participantes`); avisar('Termo atualizado.'); });
+  };
   const encerrar = async () => {
-    if (!await confirmar({ titulo: 'Encerrar a votação agora?', texto: 'Votos e pagamentos ficam travados e não dá para reabrir.', acao: 'Encerrar votação', perigo: true })) return;
+    const semValer = b.lista.filter((p) => p.participa && p.reassinar).length;
+    if (!await confirmar({ titulo: 'Encerrar a votação agora?', texto: `Votos e pagamentos ficam travados e não dá para reabrir.${b.versao >= 3 ? ' O horário deste instante decide um eventual empate.' : ''}${
+      semValer ? ` Atenção: ${plural(semValer, 'pessoa ainda não assinou', 'pessoas ainda não assinaram')} o termo novo, e esses votos não vão contar.` : ''}`, acao: 'Encerrar votação', perigo: true })) return;
     executar(async () => { await api(`${url}/encerrar`, {}); await recarregar(); irPara(`bolao/${b.id}/resultado`); });
   };
   return (
     <>
+      {b.termoAntigo && (
+        <section className="painel pagamento">
+          <h2>Há um termo novo</h2>
+          <p>Nele, o empate é decidido pelo horário em que você encerra a votação, sem depender da Loteria Federal, e a conta está mais bem explicada.
+            Quem já assinou precisa assinar de novo; dezenas e Pix ficam guardados.</p>
+          <div><button type="button" className="primario" disabled={ocupado} onClick={atualizarTermo}>Usar o termo novo</button></div>
+        </section>
+      )}
       <FormBolao b={b} salvar={salvar} textoBotao="Salvar mudanças" />
       <section className="painel">
         <h2>Encerrar a votação</h2>

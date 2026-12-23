@@ -8,12 +8,11 @@ import { Campo, Carregando, Trevo } from './ui.jsx';
  * `selecionados` é quantas pessoas estão marcadas na criação: a divisão acompanha esse número até alguém digitar outro.
  */
 export function FormBolao({ b = {}, salvar, textoBotao, selecionados, children }) {
-  const { eu: { modalidades, fontePadrao } } = useApp();
+  const { eu: { modalidades } } = useApp();
   const [ocupado, executar] = useAcao();
   const [f, setF] = useState(() => ({ nome: b.nome || '', concurso: b.concurso || '', modalidade: b.modalidade || 'mega',
     dezenas: b.dezenas || modalidades.mega.min, cotistas: b.id ? pessoasDaCota(b) : null, cota: null, prazo: paraCampo(b.prazo), sorteio: paraCampo(b.sorteio),
-    organizador: b.organizador || '', fonte: b.fonte || fontePadrao,
-    pixChave: b.pix?.chave || '', pixNome: b.pix?.nome || '', pixBanco: b.pix?.banco || '' }));
+    organizador: b.organizador || '', pixChave: b.pix?.chave || '', pixNome: b.pix?.nome || '', pixBanco: b.pix?.banco || '' }));
   const temPix = Boolean(f.pixChave || f.pixNome || f.pixBanco);
   const campo = (k) => ({ value: f[k], onChange: (e) => setF({ ...f, [k]: e.target.value }) });
   const mod = modalidades[f.modalidade];
@@ -47,8 +46,6 @@ export function FormBolao({ b = {}, salvar, textoBotao, selecionados, children }
           <Campo rotulo="Data e hora do sorteio (Brasília)"><input type="datetime-local" required {...campo('sorteio')} /></Campo>
           <Campo className="cheio" rotulo="Nome do organizador" dica="Aparece no termo, como quem recebe o Pix e registra a aposta.">
             <input required maxLength={120} {...campo('organizador')} /></Campo>
-          <Campo className="cheio" rotulo="Fonte do desempate" dica="Um número público, sorteado depois do prazo.">
-            <textarea rows={2} maxLength={300} {...campo('fonte')} /></Campo>
         </div>
       </section>
       <section className="painel" data-loteria={f.modalidade}>

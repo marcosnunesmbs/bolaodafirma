@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 
 Object.assign(process.env, { SECRET_KEY: 'x'.repeat(40), ADMIN_EMAIL: 'admin@ex.com', DB_PATH: ':memory:' });
 for (const k of ['PARTICIPANTES', 'ORGANIZADOR_NOME']) delete process.env[k];
+const { config } = await import('../src/config.js');
 const { createApp } = await import('../src/app.js');
-const { result, validCPF, validNumbers, precoAposta, acerto, reais, chavePix } = await import('../src/rules.js');
+const { result, validCPF, validNumbers, precoAposta, acerto, reais, chavePix, sementeDe, termOf } = await import('../src/rules.js');
 
 const dez = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const bolao = { nome: 'Virada', concurso: 'Mega da Virada 2026', modalidade: 'mega', dezenas: 10, cota: '63', cotistas: 20,
@@ -182,6 +185,74 @@ test('mais votados: prévia com todos, final só com quem pagou', async (t) => {
   assert.equal((await call(`/api/admin/boloes/${id}/sorteio`, nova, ana)).status, 403);
   assert.equal((await call(`/api/admin/boloes/${id}/sorteio`, nova, admin)).status, 200);
   assert.equal((await call(`/api/boloes/${id}`, null, ana)).json.sorteio, '2099-01-03T13:00:00.000Z');
+});
+
+test('termo novo: pede nova assinatura com o voto anterior, e o horário do encerramento desempata', async (t) => {
+  assert.equal(sementeDe(new Date('2026-12-28T21:00:03.482Z')), '20261228180003482');
+  let agora = new Date('2098-12-31T12:00:00.007Z');
+  config.db = 'file:bolao-teste?mode=memory&cache=shared'; // compartilhado, para simular um bolão criado com o termo 2
+  const { call, login, assinar } = await subir(t, { now: () => agora });
+  const db = new DatabaseSync(config.db);
+  config.db = ':memory:';
+  t.after(() => db.close());
+  let admin = await login('admin@ex.com');
+  await call('/api/admin/pessoas', { pessoas: [{ email: 'ana@ex.com' }] }, admin);
+  const ana = await login('ana@ex.com');
+  const voto = { nome: 'Ana da Silva', cpf: '529.982.247-25', dezenas: dez, aceito: true };
+  const outro = { nome: 'Admin da Silva', cpf: '111.444.777-35', dezenas: [2, 3, 4, 5, 6, 7, 8, 9, 10, 60], aceito: true };
+  const ver = async (id, quem) => (await call(`/api/boloes/${id}`, null, quem)).json;
+  const criar = async () => (await call('/api/admin/boloes', { ...bolao, membros: ['ana@ex.com', 'admin@ex.com'] }, admin)).json.id;
+
+  const id = await criar();
+  const adm = `/api/admin/boloes/${id}`;
+  db.prepare("UPDATE boloes SET versao=2, fonte='um dado' WHERE id=?").run(id);
+  await assinar(id, voto, ana);
+  await call(`${adm}/pix`, { email: 'ana@ex.com', pago: true }, admin);
+  assert.equal((await call(adm, bolao, admin)).status, 200); // salvar sem mudar o termo não troca a versão nem a fonte
+  assert.match((await ver(id, ana)).termo.join(), /sendo a semente um dado/);
+  assert.ok((await ver(id, ana)).minha);
+
+  assert.equal((await call(`${adm}/termo`, {}, ana)).status, 403);
+  assert.equal((await call(`${adm}/termo`, {}, admin)).status, 200);
+  assert.equal((await call(`${adm}/termo`, {}, admin)).status, 409);
+  let visto = await ver(id, ana);
+  assert.deepEqual([visto.minha, visto.reassinar, visto.pago, visto.anterior.dezenas, visto.anterior.nome], [null, true, true, dez, 'Ana da Silva']);
+  assert.equal(visto.termo.length, 10);
+  assert.equal((await ver(id, admin)).anterior, null);
+  assert.equal((await ver(id, admin)).lista.find((p) => p.email === 'ana@ex.com').reassinar, true);
+  await assinar(id, voto, ana);
+  visto = await ver(id, ana);
+  assert.deepEqual([visto.minha.dezenas, visto.reassinar, visto.anterior], [dez, false, null]);
+
+  // empate entre 1 e 60; encerrar grava a semente uma vez só
+  await assinar(id, outro, admin);
+  await call(`${adm}/pix`, { email: 'admin@ex.com', pago: true }, admin);
+  await call(`${adm}/encerrar`, {}, admin);
+  agora = new Date(agora.getTime() + 5000);
+  await call(`${adm}/encerrar`, {}, admin);
+  const r = (await ver(id, ana)).resultado;
+  assert.deepEqual([r.semente, r.empate, r.escolhidos.length], ['20981231090000007', [1, 60], 10]);
+  assert.equal((await call(`${adm}/semente`, { semente: '12345' }, admin)).status, 409);
+  const doc = (await call(`/boloes/${id}/documento`, null, ana)).text;
+  for (const n of [1, 60]) assert.ok(doc.includes(createHash('sha256').update(`20981231090000007:${n}`).digest('hex')));
+
+  // prazo vencido com empate: trava no prazo e espera a confirmação do organizador
+  const id2 = await criar();
+  await assinar(id2, voto, ana);
+  await assinar(id2, outro, admin);
+  for (const email of ['ana@ex.com', 'admin@ex.com']) await call(`/api/admin/boloes/${id2}/pix`, { email, pago: true }, admin);
+  agora = new Date('2099-01-01T03:00:00.000Z');
+  admin = await login('admin@ex.com');
+  assert.equal((await ver(id2, admin)).resultado.escolhidos, null);
+  agora = new Date('2099-01-01T04:00:01.250Z');
+  await call(`/api/admin/boloes/${id2}/encerrar`, {}, admin);
+  assert.equal((await ver(id2, admin)).resultado.semente, '20990101010001250');
+  assert.equal((await ver(id2, admin)).resultado.escolhidos.length, 10);
+});
+
+test('termo 2: o texto já assinado não mudou', () => {
+  const p = { concurso: 'C', dezenas: 6, cota: '1,00', organizador: 'O', versao: 2, valor: 600, cotistas: 6, modalidade: 'mega', fonte: 'F' };
+  assert.equal(createHash('sha256').update(termOf(p).join('\n')).digest('hex'), 'b7506047c0d383394883dba5813ff0a6d7416f6e2c8faf217ff12786a22d83d2');
 });
 
 test('sobra: cada confirmado vê quanto recebe de volta', async (t) => {

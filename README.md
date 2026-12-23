@@ -26,7 +26,7 @@ Testes: `npm test`.
 4. Em **Participantes e Pix**, marque quem pagou **antes do prazo**. Só contam os votos de quem assinou e pagou.
 5. Em **Meu voto**, cada um marca o volante. A surpresinha sorteia tudo ou só completa o que falta. Depois, lê o termo e assina.
 6. Em **Mais votados**, todos acompanham a prévia. Ela conta quem já assinou; o resultado final conta só quem também pagou.
-7. No prazo (ou em "Encerrar votação"), o bolão trava. Se houver empate na última vaga, registre o número do desempate.
+7. No prazo (ou em "Encerrar votação"), o bolão trava. Empate na última vaga é decidido pelo horário do encerramento. Se o prazo acabou sozinho e houve empate, confirme o encerramento em **Resultado**.
 8. Abra o documento final, salve como PDF, envie a todos e, se quiser, assine no gov.br.
 
 ## Testar e limpar
@@ -40,8 +40,8 @@ Depois de conferir no site, apague essas variáveis; elas não são mais usadas.
 
 ## Cuidados
 - A cota é calculada pelo preço do bilhete dividido pelas pessoas. Se a Caixa reajustar, mude `preco` em `src/rules.js`.
-- Confirme que haverá extração da Loteria Federal entre o prazo e o sorteio, ou mude a fonte de desempate **antes** de enviar o link.
+- Bolões criados com o termo anterior desempatam pela Loteria Federal. Para trocar, use **Ajustes > Usar o termo novo**: quem já assinou precisa assinar de novo, e em **Participantes e Pix** há uma mensagem pronta para o grupo.
 - Se os pagamentos não cobrirem o bilhete, o termo diz que a diferença é dividida entre os confirmados; se sobrar, a sobra volta para eles. O site mostra o valor após o encerramento.
-- Mudar o termo (concurso, loteria, dezenas, cota, organizador, fonte de desempate) invalida as assinaturas já feitas. O site avisa antes.
+- Mudar o termo (concurso, loteria, dezenas, cota, organizador) invalida as assinaturas já feitas. O site avisa antes.
 - Não troque a `SECRET_KEY`: os CPFs guardados ficariam ilegíveis.
 - Depois do sorteio e sem pendências, guarde o PDF e apague os dados (há CPFs neles).

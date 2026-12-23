@@ -1,4 +1,4 @@
-import { reais } from './rules.js';
+import { reais, sha256 } from './rules.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const data = (iso) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -17,7 +17,9 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:6p
 <h1>${esc(title)}</h1><p>${esc(contest)}<br>Organizador: ${esc(organizer)}</p>
 <h2>Aposta do grupo</h2>
 <p class="aposta">${result.escolhidos ? dz(result.escolhidos) : 'Aguardando desempate'}</p>
-${seed ? `<p>Desempate entre ${dz(result.empate)} com a semente ${esc(seed)}.</p>` : ''}
+${seed && result.empate.length ? `<p>Desempate entre ${dz(result.empate)} com a semente ${esc(seed)}. Códigos SHA-256, em ordem crescente:</p>
+<ol>${result.empate.map((n) => [sha256(`${seed}:${n}`), n]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([c, n]) =>
+    `<li>${dz([n])}${result.escolhidos.includes(n) ? ' (entrou)' : ''}: <code>${c}</code></li>`).join('')}</ol>` : ''}
 ${settlement?.cada ? `<p>${settlement.falta ? `Faltaram ${reais(settlement.falta)} para o bilhete. Cada participante confirmado completa` : `Sobraram ${reais(settlement.sobra)} do bilhete. Cada participante confirmado recebe de volta`} ${reais(settlement.cada)}.</p>` : ''}
 <h2>Termo</h2><ol>${term.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
 <h2>Participantes confirmados (${confirmados.length}), cada um com 1/${confirmados.length || 1}</h2>

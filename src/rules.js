@@ -29,7 +29,13 @@ export const FONTE_PADRAO =
 export const reais = (c) => `R$ ${String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+$)/g, '.')},${String(c % 100).padStart(2, '0')}`;
 
 /** Versão do termo usada nos bolões novos. Cada bolão guarda a sua, para um texto novo não invalidar o que já foi assinado. */
-export const VERSAO_TERMO = 2;
+export const VERSAO_TERMO = 3;
+
+/**
+ * Semente do desempate a partir da versão 3: o instante do encerramento no horário de Brasília (UTC-3), só com números
+ * e com milissegundos. 28/12/2026 às 18:00:03,482 -> "20261228180003482". O termo descreve este formato.
+ */
+export const sementeDe = (d) => new Date(d.getTime() - 3 * 3600_000).toISOString().replace(/\D/g, '');
 
 /**
  * Texto que o participante assina. Mudar uma versão existente invalida as assinaturas dela:
@@ -41,7 +47,11 @@ export const termOf = (p) => [
   ...(p.versao >= 2 ? [`O bilhete de ${p.dezenas} dezenas custa ${reais(p.valor)}, e a cota foi calculada para ${p.cotistas} ${p.cotistas === 1 ? 'pessoa' : 'pessoas'}. Se o valor pago pelos participantes confirmados não cobrir o bilhete, a diferença é dividida igualmente entre todos eles, que a pagam ao organizador por Pix antes do registro da aposta. Se sobrar dinheiro, a sobra também é dividida igualmente entre todos eles, e o organizador a devolve por Pix, desprezadas as frações de centavo.`] : []),
   `É participante quem assinar este termo e tiver o Pix confirmado. Todos têm partes iguais da aposta e de qualquer prêmio (${MODALIDADES[p.modalidade].faixas}).`,
   'O organizador registra a aposta, guarda o comprovante e, se houver prêmio, recebe em nome de todos e repassa a parte de cada um. Essa parte pertence ao participante desde a compra, portanto não é doação.',
-  `Cada participante vota em ${p.dezenas} dezenas. Entram na aposta as ${p.dezenas} mais votadas. Empate na última vaga é resolvido pela ordem do SHA-256 de "semente:dezena", sendo a semente ${p.fonte}.`,
+  ...(p.versao >= 3 ? [
+    `Cada participante vota em ${p.dezenas} dezenas. Entram na aposta as ${p.dezenas} mais votadas.`,
+    'Se dezenas empatarem na disputa pelas últimas vagas, quem decide é o horário do encerramento. Quando o organizador encerra a votação, o site grava a data e a hora daquele instante, com milissegundos, no horário de Brasília. O registro é feito uma única vez, e o site não permite alterá-lo. Se o prazo terminar antes disso, os votos ficam travados no prazo e, havendo empate, vale o instante em que o organizador confirmar o encerramento.',
+    'A conta do desempate pode ser refeita por qualquer participante. A data e a hora são escritas só com números: 28/12/2026 às 18:00:03,482 vira 20261228180003482. Esse número é juntado a cada dezena empatada, sem zero à esquerda, como em 20261228180003482:7, e o método público SHA-256 transforma cada texto em um código. Os códigos são postos em ordem crescente, e as vagas ficam com as dezenas dos primeiros. O documento final mostra o horário e os códigos usados.',
+  ] : [`Cada participante vota em ${p.dezenas} dezenas. Entram na aposta as ${p.dezenas} mais votadas. Empate na última vaga é resolvido pela ordem do SHA-256 de "semente:dezena", sendo a semente ${p.fonte}.`]),
   'Antes do sorteio, o organizador envia a todos a foto do comprovante da aposta.',
   'Os participantes aceitam a assinatura eletrônica por código enviado ao próprio e-mail como prova de identidade e concordância.',
 ];

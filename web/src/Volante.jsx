@@ -90,6 +90,7 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
   const [ocupado, executar] = useAcao();
   const [assinando, setAssinando] = useState(false);
   const m = b.minha;
+  const antes = b.anterior; // assinou um termo que mudou depois
 
   if (!b.participo) return (
     <section className="painel"><h2>Termo que os participantes assinam</h2><Termo itens={b.termo} />
@@ -102,9 +103,9 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
         <p className="suave">Assinado por {m.nome} em {dataBR(m.em)}.</p>
         <details><summary>Ver o termo assinado</summary><Termo itens={b.termo} /></details></section>
     </div>
-  ) : <section className="painel vazio"><h2>Você não assinou este bolão</h2><p className="suave">A votação já encerrou.</p></section>;
+  ) : <section className="painel vazio"><h2>{antes ? 'Você não assinou o termo atualizado' : 'Você não assinou este bolão'}</h2><p className="suave">A votação já encerrou{antes && ', e o voto do termo anterior não conta'}.</p></section>;
 
-  const voto = rascunho || novoVoto(m?.dezenas);
+  const voto = rascunho || novoVoto((m || antes)?.dezenas);
   const faltam = b.dezenas - voto.nums.length;
   const mudou = !m || !mesmasDezenas(voto.nums, m.dezenas);
 
@@ -114,10 +115,10 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
     else setRascunho(novo);
   };
   const sortear = () => {
-    const antes = voto;
+    const anterior = voto;
     setRascunho(surpresinha(voto, b.dezenas, b.max));
     // só avisa quando a surpresinha apagou algo escolhido à mão
-    if (antes.nums.length >= b.dezenas && !antes.auto.length) avisar('Trocamos todas as dezenas.', { desfazer: () => setRascunho(antes) });
+    if (anterior.nums.length >= b.dezenas && !anterior.auto.length) avisar('Trocamos todas as dezenas.', { desfazer: () => setRascunho(anterior) });
   };
   const limpar = () => { setRascunho(novoVoto()); avisar('Volante limpo.', { desfazer: () => setRascunho(voto) }); };
   const assinar = (dados) => executar(async () => {
@@ -133,6 +134,15 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
   const pagamento = !b.pago && <Pagamento b={b} />;
   return (<>
     {m && pagamento}
+    {antes && (
+      <section className="painel pagamento">
+        <div className="entre"><h2>O termo mudou: assine de novo</h2><Selo tipo="falta">Voto sem validade</Selo></div>
+        <p>Você assinou a versão anterior em {dataBR(antes.em)}. Seu voto só conta se você ler o termo atual e assinar de novo até {dataBR(b.prazo)}.
+          {antes.dezenas.length > 0 && ' Suas dezenas continuam marcadas abaixo.'}{b.pago && ' Seu Pix continua confirmado.'}</p>
+        {faltam > 0 ? <p className="suave">Antes, marque {b.dezenas} dezenas no volante.</p>
+          : <div><button type="button" className="primario" disabled={ocupado} onClick={() => setAssinando(true)}>Ler o termo e assinar</button></div>}
+      </section>
+    )}
     <div className="votacao">
       <Volante loteria={b.loteria} concurso={b.concurso} max={b.max} qtd={b.dezenas} nums={voto.nums} auto={voto.auto} aoMarcar={marcar} />
       <section className="painel resumo">
@@ -144,7 +154,7 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
           <button type="button" onClick={sortear}><Icone nome="dado" />{rotuloSurpresinha(voto, b.dezenas)}</button>
           <button type="button" className="primario" disabled={faltam > 0 || !mudou || ocupado}
             onClick={() => (m ? assinar({ nome: m.nome, cpf: m.cpf }) : setAssinando(true))}>
-            {faltam > 0 ? `Faltam ${faltam}` : !mudou ? 'Voto salvo' : m ? 'Salvar novo voto' : 'Assinar e votar'}
+            {faltam > 0 ? `Faltam ${faltam}` : !mudou ? 'Voto salvo' : m ? 'Salvar novo voto' : antes ? 'Assinar de novo' : 'Assinar e votar'}
           </button>
         </div>
         {m ? <p className="suave pequeno">Assinado por {m.nome} em {dataBR(m.em)}. Salvar um novo voto assina o termo de novo.{' '}
@@ -171,8 +181,8 @@ function Marcadas({ nums, qtd }) {
 }
 
 function Assinatura({ b, nums, ocupado, assinar, aoFechar }) {
-  const [nome, setNome] = useState(b.minha?.nome || '');
-  const [cpf, setCpf] = useState(b.minha?.cpf || '');
+  const [nome, setNome] = useState((b.minha || b.anterior)?.nome || '');
+  const [cpf, setCpf] = useState((b.minha || b.anterior)?.cpf || '');
   return (
     <Janela titulo="Leia e assine" aoFechar={aoFechar}>
       <form className="pilha" onSubmit={(e) => { e.preventDefault(); assinar({ nome, cpf }); }}>
