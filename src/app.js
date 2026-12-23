@@ -70,7 +70,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     b.semente, b.dezenas, MODALIDADES[b.modalidade].max);
 
   // Se faltou ou sobrou dinheiro do bilhete: a versão 1 do termo não combina dividir a diferença ou a sobra
-  const settlement = (b) => (closed(b) && b.versao >= 2 ? acerto(b, signatures(b).filter((s) => s.pago).length) : null);
+  const settlement = (b, preview = false) => ((preview || closed(b)) && b.versao >= 2 ? acerto(b, signatures(b).filter((s) => s.pago).length) : null);
 
   // Dezenas votadas, da mais para a menos votada. Com a votação aberta é uma prévia com todos que assinaram;
   // depois do encerramento, só os votos com Pix confirmado, como no resultado oficial.
@@ -448,7 +448,9 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
 
   app.get('/boloes/:id/documento', auth, loadPool, (req, res) => {
     const b = req.bolao;
-    if (!closed(b)) return res.status(409).send('O documento sai depois do encerramento da votação.');
+    // antes de encerrar, só o organizador vê, como prévia: o que sairia se a votação acabasse agora
+    const preview = !closed(b);
+    if (preview && !req.isAdmin) return res.status(409).send('O documento sai depois do encerramento da votação.');
     const sigs = signatures(b);
     const people = sigs.map((s) => {
       const cpf = decrypt(s.cpf);
@@ -460,8 +462,8 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     // o hash cobre os dados completos, então é o mesmo para todos que abrirem
     const hash = sha256(JSON.stringify({ termo: termOf(b), seed: b.semente,
       pessoas: sigs.map((s) => [s.email, s.name, decrypt(s.cpf), s.numbers, s.signed_at, s.ip, Boolean(s.pago)]) }));
-    res.send(documentHTML({ title: b.nome, contest: b.concurso, modalidade: b.modalidade, dezenas: b.dezenas, cota: b.cota,
-      valor: b.valor, sorteio: b.sorteio, encerrado: b.encerrado_em && b.encerrado_em < b.prazo ? b.encerrado_em : b.prazo, term: termOf(b), people, result: currentResult(b), seed: b.semente, settlement: settlement(b),
+    res.send(documentHTML({ preview, title: b.nome, contest: b.concurso, modalidade: b.modalidade, dezenas: b.dezenas, cota: b.cota,
+      valor: b.valor, sorteio: b.sorteio, encerrado: b.encerrado_em && b.encerrado_em < b.prazo ? b.encerrado_em : b.prazo, term: termOf(b), people, result: currentResult(b), seed: b.semente, settlement: settlement(b, preview),
       organizer: b.organizador, termHash: termHashOf(b), hash }));
   });
 

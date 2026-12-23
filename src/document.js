@@ -52,10 +52,13 @@ table{border-collapse:collapse;width:100%}tr{break-inside:avoid}td,th{padding:7p
 .registro th{width:200px;font-weight:600;color:#33473e}.registro td{overflow-wrap:anywhere}.registro td,.registro th{padding:5px 12px}.registro tr:last-child>*{border-bottom:0}
 .selo{padding:2px 10px;border-radius:99px;font-size:11.5px;font-weight:600;background:#e2eae5;color:#33473e}.selo.ok{background:#d3f0e0;color:#0d5636}.selo.erro{background:#b3261e;color:#fff}
 .imprimir{display:block;margin:20px auto 0;padding:9px 18px;border:0;border-radius:9px;background:var(--cor);color:#fff;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+.previa{max-width:820px;margin:14px auto 0;padding:10px 16px;border-radius:9px;background:#ffe9a8;color:#5c4300;text-align:center}
+.marca{position:fixed;inset:0;z-index:1;display:grid;place-items:center;pointer-events:none;font:italic 800 150px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:#b3261e;opacity:.13;rotate:-28deg}
+@media screen and (max-width:640px){.marca{font-size:90px}}
 @media screen and (max-width:640px){.folha{margin:12px 0 0;padding:14px;border-radius:0}.dados{grid-template-columns:1fr 1fr}.aposta{flex-direction:column;align-items:flex-start;padding:14px}.rolar{overflow-x:auto}.pessoas{min-width:600px}.registro th{width:120px}}
 @media print{body{background:none}.folha{max-width:none;margin:0;padding:0;box-shadow:none}.imprimir{display:none}.pagina{padding-top:0;border:0}}`;
 
-export function documentHTML({ title, contest, modalidade, dezenas, cota, valor, sorteio, encerrado, term, people, result, seed, settlement,
+export function documentHTML({ preview = false, title, contest, modalidade, dezenas, cota, valor, sorteio, encerrado, term, people, result, seed, settlement,
   organizer, termHash, hash }) {
   const { nome: loteria, max } = MODALIDADES[modalidade];
   const { cor, colunas } = VISUAL[modalidade];
@@ -82,18 +85,20 @@ ${a.full ? `<tr><th>Aparelho e navegador</th><td>${esc(a.agent || 'Não informad
     const nums = votados.filter((t) => t.votos === v).map((t) => t.n);
     const dentro = nums.filter((n) => escolhidos.includes(n));
     const fora = nums.filter((n) => !escolhidos.includes(n));
-    return `<div><dt>${v} ${v === 1 ? 'voto' : 'votos'}</dt><dd>${[dentro.length && bolas(dentro), fora.length && bolas(fora, 'fora')].filter(Boolean).join(' ')}</dd></div>`;
+    return `<div><dt>${v} ${v === 1 ? 'voto' : 'votos'}</dt><dd>${[dentro.length && bolas(dentro), fora.length && bolas(fora, escolhidos.length ? 'fora' : '')].filter(Boolean).join(' ')}</dd></div>`;
   }).join('');
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${preview ? 'Prévia: ' : ''}${esc(title)}</title>
 <style>:root{--cor:${cor};--colunas:${colunas}}${CSS}</style></head><body>
-<button class="imprimir" onclick="print()">Imprimir ou salvar em PDF</button>
+${preview ? `<div class="marca" aria-hidden="true">PRÉVIA</div>
+<p class="previa"><strong>Prévia: não vale como documento final.</strong> É o que sairia se a votação encerrasse agora. Só você vê.</p>` : '<button class="imprimir" onclick="print()">Imprimir ou salvar em PDF</button>'}
 <main class="folha">
 <header class="topo">${GUILHOCHE}${TREVO}<div><p class="loteria">${esc(loteria)}</p><h1>${esc(title)}</h1><p>${esc(contest)}</p></div></header>
 <dl class="dados">
 <div><dt>Organizador</dt><dd>${esc(organizer)}</dd></div><div><dt>Bilhete de ${dezenas} dezenas</dt><dd>${reais(valor)}</dd></div><div><dt>Cota</dt><dd>R$ ${esc(cota)}</dd></div>
-<div><dt>Participantes confirmados</dt><dd>${confirmados.length}</dd></div><div><dt>Votação encerrada em</dt><dd>${dataCurta(encerrado)}</dd></div><div><dt>Sorteio</dt><dd>${sorteio ? dataCurta(sorteio) : 'Não informado'}</dd></div></dl>
+<div><dt>Participantes confirmados</dt><dd>${confirmados.length}</dd></div><div><dt>${preview ? 'Votação até' : 'Votação encerrada em'}</dt><dd>${dataCurta(encerrado)}</dd></div><div><dt>Sorteio</dt><dd>${sorteio ? dataCurta(sorteio) : 'Não informado'}</dd></div></dl>
 <section class="bloco"><div class="aposta"><div class="grupo"><h2>Aposta do grupo</h2>
-${escolhidos.length ? bolas(escolhidos, 'grandes') : `<p><strong>${result.empate.length ? 'Aguardando desempate' : 'Nenhum voto confirmado'}</strong></p>`}
+${escolhidos.length ? bolas(escolhidos, 'grandes') : `<p><strong>${result.empate.length ? 'Aguardando desempate' : 'Nenhum voto confirmado'}</strong></p>${
+  result.empate.length ? `<p>Empate entre ${lista(result.empate)}${preview ? '. O encerramento decide quais entram' : ''}.</p>` : preview ? '<p>Só contam os votos de quem assinou e está com o Pix confirmado.</p>' : ''}`}
 ${confirmados.length ? `<p class="suave">Cada participante confirmado tem 1/${confirmados.length} da aposta.</p>` : ''}</div>${volante}</div>
 ${seed && result.empate.length ? `<div class="nota"><strong>Desempate</strong> entre ${lista(result.empate)}, com a semente ${esc(seed)}. Códigos SHA-256, em ordem crescente:
 <ol>${result.empate.map((n) => [sha256(`${seed}:${n}`), n]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([c, n]) =>
@@ -104,7 +109,7 @@ ${settlement?.cada ? `<p class="nota">${settlement.falta ? `Faltaram ${reais(set
 ${pendentes.length ? `<p><strong>Assinaram sem Pix confirmado e não participam:</strong> ${pendentes.map((p) => esc(p.name)).join(', ')}.</p>` : ''}</section>
 ${votos ? `<section class="bloco"><h2>Votos por dezena</h2><dl class="votos">${votos}</dl>${escolhidos.length ? '<p><small>Em cinza, as que ficaram de fora da aposta.</small></p>' : ''}</section>` : ''}
 <section class="bloco"><h2>Termo</h2><ol class="termo">${term.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
-<p><small>SHA-256 do termo: <code>${termHash}</code><br>SHA-256 dos registros: <code>${hash}</code></small></p></section>
+<p><small>SHA-256 do termo: <code>${termHash}</code>${preview ? '' : `<br>SHA-256 dos registros: <code>${hash}</code>`}</small></p></section>
 <section class="bloco pagina"><h2>Registro das assinaturas</h2>
 <p>Cada pessoa entrou com um código enviado ao próprio e-mail, leu o termo e assinou. Na hora, o site gravou um código que junta o nome, as dezenas e o termo assinado. Se algum deles mudasse depois, o código seria outro.</p>
 <p>Para conferir por conta própria, cole o "texto que gera o código" em qualquer calculadora de SHA-256: o resultado tem de ser igual ao código da assinatura. A última parte do texto é o SHA-256 do termo, igual para todos.</p>

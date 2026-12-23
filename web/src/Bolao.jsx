@@ -321,7 +321,8 @@ function Ajustes({ b, recarregar }) {
       <FormBolao b={b} salvar={salvar} textoBotao="Salvar mudanças" />
       <section className="painel linha">
         <div><h2>Encerrar a votação</h2><p className="suave">No prazo ela encerra sozinha. Antes disso, trava votos e pagamentos.</p></div>
-        <button type="button" disabled={ocupado} onClick={encerrar}>Encerrar votação</button>
+        <div className="acoes"><a className="botao" href={`/boloes/${b.id}/documento`} target="_blank" rel="noopener">Ver prévia do documento</a>
+          <button type="button" disabled={ocupado} onClick={encerrar}>Encerrar votação</button></div>
       </section>
       {arquivo}
     </>

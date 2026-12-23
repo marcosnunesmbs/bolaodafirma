@@ -283,6 +283,29 @@ test('documento final: cada loteria tem sua cor e seu volante', async (t) => {
   }
 });
 
+test('prévia do documento: só o organizador, antes de encerrar, sem travar nada', async (t) => {
+  const { call, login, assinar } = await subir(t);
+  const admin = await login('admin@ex.com');
+  await call('/api/admin/pessoas', { pessoas: [{ email: 'ana@ex.com' }] }, admin);
+  const ana = await login('ana@ex.com');
+  const { id } = (await call('/api/admin/boloes', { ...bolao, membros: ['ana@ex.com', 'admin@ex.com'] }, admin)).json;
+  const url = `/boloes/${id}/documento`;
+  const ver = async () => (await call(url, null, admin)).text;
+  assert.match(await ver(), /PRÉVIA[\s\S]*Nenhum voto confirmado/);
+  await assinar(id, { nome: 'Ana da Silva', cpf: '529.982.247-25', dezenas: dez, aceito: true }, ana);
+  assert.match(await ver(), /Nenhum voto confirmado[\s\S]*Assinaram sem Pix confirmado[\s\S]*Ana da Silva/);
+  await call(`/api/admin/boloes/${id}/pix`, { email: 'ana@ex.com', pago: true }, admin);
+  assert.equal((await ver()).split('class="marcada"').length - 1, 10);
+  await assinar(id, { nome: 'Admin da Silva', cpf: '111.444.777-35', dezenas: [2, 3, 4, 5, 6, 7, 8, 9, 10, 60], aceito: true }, admin);
+  await call(`/api/admin/boloes/${id}/pix`, { email: 'admin@ex.com', pago: true }, admin);
+  assert.match(await ver(), /Aguardando desempate[\s\S]*Empate entre 01, 60\. O encerramento decide/);
+  assert.equal((await call(url, null, ana)).status, 409);
+  assert.equal((await call(`/api/boloes/${id}`, null, ana)).json.encerrado, false);
+  await call(`/api/admin/boloes/${id}/encerrar`, {}, admin);
+  assert.ok(!(await ver()).includes('PRÉVIA'));
+  assert.equal((await call(url, null, ana)).status, 200);
+});
+
 test('sobra: cada confirmado vê quanto recebe de volta', async (t) => {
   const { call, login, assinar } = await subir(t);
   const admin = await login('admin@ex.com');
