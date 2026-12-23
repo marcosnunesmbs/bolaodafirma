@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { openDB } from './db.js';
 import { sha256, validCPF, validNumbers, result, termOf, termHashOf, MODALIDADES, FONTE_PADRAO, precoAposta,
-  acerto, chavePix, sementeDe, VERSAO_TERMO } from './rules.js';
+  acerto, chavePix, sementeDe, tipoArquivo, VERSAO_TERMO } from './rules.js';
 import { documentHTML } from './document.js';
 
 const validEmail = (e) => e.length <= 254 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(e);
@@ -32,20 +32,21 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
   };
   const hmac = (s) => createHmac('sha256', config.secret).update(s).digest('hex');
 
-  // CPF cifrado em repouso
+  // CPF e comprovantes cifrados em repouso
   const key = Buffer.from(sha256('cpf:' + config.secret), 'hex');
-  const encrypt = (t) => {
+  const seal = (data) => {
     const iv = randomBytes(12);
     const c = createCipheriv('aes-256-gcm', key, iv);
-    const data = Buffer.concat([c.update(t, 'utf8'), c.final()]);
-    return Buffer.concat([iv, c.getAuthTag(), data]).toString('base64');
+    const sealed = Buffer.concat([c.update(data), c.final()]);
+    return Buffer.concat([iv, c.getAuthTag(), sealed]);
   };
-  const decrypt = (s) => {
-    const b = Buffer.from(s, 'base64');
+  const unseal = (b) => {
     const d = createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
     d.setAuthTag(b.subarray(12, 28));
-    return d.update(b.subarray(28), undefined, 'utf8') + d.final('utf8');
+    return Buffer.concat([d.update(b.subarray(28)), d.final()]);
   };
+  const encrypt = (t) => seal(Buffer.from(t, 'utf8')).toString('base64');
+  const decrypt = (s) => unseal(Buffer.from(s, 'base64')).toString('utf8');
 
   // Pode entrar quem o organizador cadastrou (e o próprio organizador, definido no .env)
   const allowed = (email) => email === config.admin || Boolean(get('SELECT 1 FROM pessoas WHERE email=?', email));
@@ -88,7 +89,9 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '100kb' }));
+  // o comprovante é grande: a rota dele lê o corpo só depois de conferir que é o organizador
+  const smallJson = express.json({ limit: '100kb' });
+  app.use((req, res, next) => (/^\/api\/admin\/boloes\/\d+\/comprovante\/?$/i.test(req.path) ? next() : smallJson(req, res, next)));
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'no-store' });
@@ -196,6 +199,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     const r = closed(b) ? currentResult(b) : null;
     const old = outdated(b);
     const before = old.find((s) => s.email === req.email);
+    const receipts = req.isAdmin ? all('SELECT id, email, nome, tipo, em, paginas FROM comprovantes WHERE bolao=?', b.id) : [];
     const oldNumbers = before && JSON.parse(before.numbers);
     res.json({
       ...summary(b, req.email), termo: termOf(b), votos: ranking(b), acerto: settlement(b),
@@ -211,7 +215,8 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
         LEFT JOIN membros m ON m.email=p.email AND m.bolao=? ORDER BY p.nome='', p.nome COLLATE NOCASE, p.email`, b.id)
         .map((p) => ({ email: p.email, nome: p.nome, participa: Boolean(p.participa), pago: Boolean(p.pago),
           assinou: sigs.some((s) => s.email === p.email), reassinar: old.some((s) => s.email === p.email),
-          dezenas: JSON.parse(sigs.find((s) => s.email === p.email)?.numbers ?? '[]') })) : undefined,
+          dezenas: JSON.parse(sigs.find((s) => s.email === p.email)?.numbers ?? '[]'),
+          comprovante: receipts.find((c) => c.email === p.email) })) : undefined,
     });
   });
 
@@ -389,6 +394,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       return res.status(400).json({ erro: 'Digite o nome do bolão igual ao cadastrado para excluir.' });
     transaction(() => {
       run('DELETE FROM assinaturas WHERE bolao=?', id);
+      run('DELETE FROM comprovantes WHERE bolao=?', id);
       run('DELETE FROM membros WHERE bolao=?', id);
       run('DELETE FROM boloes WHERE id=?', id);
       log(req.email, 'excluiu bolao', `bolao=${id}`);
@@ -405,6 +411,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       if (get('SELECT pago FROM membros WHERE bolao=? AND email=?', id, email)?.pago)
         return res.status(409).json({ erro: 'O Pix desta pessoa está confirmado. Desmarque o Pix antes de tirá-la do bolão.' });
       run('DELETE FROM membros WHERE bolao=? AND email=?', id, email);
+      run('DELETE FROM comprovantes WHERE bolao=? AND email=?', id, email);
     }
     log(req.email, 'membro', `bolao=${id} ${email}=${req.body?.participa === true}`);
     res.json({ ok: true });
@@ -418,6 +425,47 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       return res.status(400).json({ erro: 'Esta pessoa não está no bolão.' });
     log(req.email, 'pix', `bolao=${id} ${email}=${pago}`);
     res.json({ ok: true });
+  });
+
+  // comprovante do Pix, opcional: { email, nome, dados, paginas } em base64. PDF vem com as páginas já desenhadas em JPEG
+  // pelo navegador, para aparecerem no documento. Sem `dados`, remove.
+  const RECEIPT_MAX = 5 * 1024 * 1024;
+  const fromBase64 = (v) => Buffer.from(typeof v === 'string' ? v : '', 'base64');
+  app.post('/api/admin/boloes/:id/comprovante', admin, loadPool, openOnly, express.json({ limit: '16mb' }), (req, res) => {
+    const id = req.bolao.id;
+    const email = String(req.body?.email || '');
+    if (!req.body?.dados) {
+      run('DELETE FROM comprovantes WHERE bolao=? AND email=?', id, email);
+      log(req.email, 'removeu comprovante', `bolao=${id} ${email}`);
+      return res.json({ ok: true });
+    }
+    if (!get('SELECT 1 FROM membros WHERE bolao=? AND email=? AND pago=1', id, email))
+      return res.status(409).json({ erro: 'Confirme o Pix desta pessoa antes de anexar o comprovante.' });
+    const file = fromBase64(req.body.dados);
+    const type = tipoArquivo(file);
+    if (!type) return res.status(400).json({ erro: 'Envie uma imagem (PNG, JPG ou WebP) ou um PDF.' });
+    const pages = type === 'application/pdf' ? (Array.isArray(req.body.paginas) ? req.body.paginas : []).map(fromBase64) : [];
+    if (type === 'application/pdf' && (!pages.length || pages.length > 5 || !pages.every((p) => tipoArquivo(p) === 'image/jpeg')))
+      return res.status(400).json({ erro: 'Não deu para ler as páginas do PDF. Envie uma foto da tela.' });
+    if (file.length > RECEIPT_MAX || pages.reduce((n, p) => n + p.length, 0) > RECEIPT_MAX)
+      return res.status(413).json({ erro: 'O arquivo passa de 5 MB. Envie uma foto da tela.' });
+    const hash = sha256(file);
+    run('INSERT OR REPLACE INTO comprovantes(bolao,email,nome,tipo,hash,em,paginas,dados,imagens) VALUES(?,?,?,?,?,?,?,?,?)', id, email,
+      text(req.body.nome).slice(0, 120) || 'comprovante', type, hash, now().toISOString(), pages.length || 1, seal(file),
+      pages.length ? seal(Buffer.from(JSON.stringify(pages.map((p) => p.toString('base64'))))) : null);
+    log(req.email, 'comprovante', `bolao=${id} ${email} ${hash}`);
+    res.json({ ok: true });
+  });
+
+  // arquivo original, ou a imagem de uma página. Só o organizador e a própria pessoa abrem.
+  app.get('/boloes/:id/comprovantes/:receipt{/:page}', auth, loadPool, (req, res) => {
+    const c = get('SELECT * FROM comprovantes WHERE id=? AND bolao=?', Number(req.params.receipt) || 0, req.bolao.id);
+    const page = req.params.page === undefined ? null : Number(req.params.page);
+    if (!c || !(req.isAdmin || c.email === req.email) || (page !== null && !(Number.isInteger(page) && page >= 0 && page < c.paginas)))
+      return res.status(404).send('Comprovante não encontrado.');
+    if (page !== null && c.imagens) return res.type('image/jpeg').send(Buffer.from(JSON.parse(unseal(Buffer.from(c.imagens)).toString())[page], 'base64'));
+    res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(c.nome)}`);
+    res.type(c.tipo).send(unseal(Buffer.from(c.dados)));
   });
 
   app.post('/api/admin/boloes/:id/encerrar', admin, loadPool, (req, res) => {
@@ -452,21 +500,34 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     const preview = !closed(b);
     if (preview && !req.isAdmin) return res.status(409).send('O documento sai depois do encerramento da votação.');
     const sigs = signatures(b);
+    const receipts = all('SELECT id, email, hash, em, paginas FROM comprovantes WHERE bolao=? ORDER BY email', b.id);
+    // comprovante tem dados bancários: os outros participantes só sabem que existe
+    const receiptOf = (email) => receipts.filter((c) => c.email === email).map((c) => ({ hash: c.hash, at: c.em,
+      pages: req.isAdmin || email === req.email ? Array.from({ length: c.paginas }, (_, i) => `/boloes/${b.id}/comprovantes/${c.id}/${i}`) : [] }))[0];
+    const unsigned = all('SELECT m.email, p.nome FROM membros m JOIN pessoas p ON p.email=m.email WHERE m.bolao=? AND m.pago=1 ORDER BY m.email', b.id)
+      .filter((m) => !sigs.some((s) => s.email === m.email)).map((m) => ({ name: m.nome || m.email, receipt: receiptOf(m.email) }));
     const people = sigs.map((s) => {
       const cpf = decrypt(s.cpf);
       const mine = req.isAdmin || s.email === req.email;
       return { email: s.email, name: s.name, numbers: JSON.parse(s.numbers), at: s.signed_at, ip: s.ip, pago: Boolean(s.pago),
         audit: { ...audit(b, s), full: mine },
+        receipt: s.pago ? receiptOf(s.email) : undefined,
         cpf: mine ? cpf : `***.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-**` };
     });
     // o hash cobre os dados completos, então é o mesmo para todos que abrirem
     const hash = sha256(JSON.stringify({ termo: termOf(b), seed: b.semente,
-      pessoas: sigs.map((s) => [s.email, s.name, decrypt(s.cpf), s.numbers, s.signed_at, s.ip, Boolean(s.pago)]) }));
+      pessoas: sigs.map((s) => [s.email, s.name, decrypt(s.cpf), s.numbers, s.signed_at, s.ip, Boolean(s.pago)]),
+      // só entra quando existe, para não mudar o hash dos bolões sem comprovante
+      ...(receipts.length && { comprovantes: receipts.map((c) => [c.email, c.hash]) }) }));
     res.send(documentHTML({ preview, title: b.nome, contest: b.concurso, modalidade: b.modalidade, dezenas: b.dezenas, cota: b.cota,
-      valor: b.valor, sorteio: b.sorteio, encerrado: b.encerrado_em && b.encerrado_em < b.prazo ? b.encerrado_em : b.prazo, term: termOf(b), people, result: currentResult(b), seed: b.semente, settlement: settlement(b, preview),
+      valor: b.valor, sorteio: b.sorteio, encerrado: b.encerrado_em && b.encerrado_em < b.prazo ? b.encerrado_em : b.prazo, term: termOf(b), people, unsigned, result: currentResult(b), seed: b.semente, settlement: settlement(b, preview),
       organizer: b.organizador, termHash: termHashOf(b), hash }));
   });
 
   app.use(front);
+  app.use((err, req, res, next) => {
+    if (err.type !== 'entity.too.large' || res.headersSent) return next(err);
+    res.status(413).json({ erro: 'O envio ficou grande demais.' });
+  });
   return app;
 }

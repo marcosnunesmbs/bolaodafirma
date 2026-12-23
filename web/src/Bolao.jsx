@@ -4,6 +4,7 @@ import { Barra, Bolas, Campo, Carregando, Icone, Janela, Selo, Trevo, useRestant
 import { centavos, pessoasDaCota, reais } from './cota.js';
 import { MeuVoto, Volante } from './Volante.jsx';
 import { FormBolao } from './FormBolao.jsx';
+import { TIPOS, lerComprovante } from './comprovante.js';
 
 export default function Bolao({ id, aba }) {
   const { eu, recarregarEu } = useApp();
@@ -184,6 +185,51 @@ function Reassinar({ b }) {
   );
 }
 
+/** Anexar, ver, trocar ou remover o comprovante do Pix de uma pessoa. */
+function Comprovante({ b, p, travado, recarregar }) {
+  const { avisar, confirmar } = useApp();
+  const [ocupado, executar] = useAcao();
+  const [aberto, setAberto] = useState(false);
+  const arquivo = useRef();
+  const c = p.comprovante;
+  const quem = p.nome || p.email;
+  if (!c && (travado || !p.pago)) return null;
+  const rota = `/api/admin/boloes/${b.id}/comprovante`;
+  const anexar = (e) => {
+    const escolhido = e.target.files[0];
+    e.target.value = ''; // permite escolher o mesmo arquivo de novo
+    if (escolhido) executar(async () => {
+      await api(rota, { email: p.email, ...await lerComprovante(escolhido) });
+      await recarregar();
+      avisar('Comprovante anexado.');
+    });
+  };
+  const remover = async () => {
+    setAberto(false);
+    if (!await confirmar({ titulo: `Remover o comprovante de ${quem}?`, texto: 'O arquivo é apagado. O Pix continua confirmado.', acao: 'Remover', perigo: true })) return;
+    executar(async () => { await api(rota, { email: p.email }); await recarregar(); });
+  };
+  const url = c && `/boloes/${b.id}/comprovantes/${c.id}`;
+  return (
+    <>
+      <input ref={arquivo} type="file" hidden accept={TIPOS.join()} aria-label={`Arquivo do comprovante de ${quem}`} onChange={anexar} />
+      <button type="button" className="texto comprovante" disabled={ocupado} aria-label={`${c ? 'Ver' : 'Anexar'} comprovante de ${quem}`}
+        onClick={() => (c ? setAberto(true) : arquivo.current.click())}>{ocupado ? 'Enviando' : c ? 'Ver comprovante' : 'Anexar comprovante'}</button>
+      {aberto && c && (
+        <Janela titulo={`Comprovante de ${quem}`} aoFechar={() => setAberto(false)}>
+          <p className="suave">{c.nome}, anexado em {dataBR(c.em)}</p>
+          {Array.from({ length: c.paginas }, (_, i) => <img key={i} className="imagem-comprovante" src={`${url}/${i}`} alt={`Página ${i + 1} do comprovante`} />)}
+          <div className="acoes fim">
+            {!travado && <button type="button" className="perigo" disabled={ocupado} onClick={remover}>Remover</button>}
+            {!travado && p.pago && <button type="button" disabled={ocupado} onClick={() => arquivo.current.click()}>Trocar</button>}
+            <a className="botao primario" href={url} target="_blank" rel="noopener">Abrir arquivo</a>
+          </div>
+        </Janela>
+      )}
+    </>
+  );
+}
+
 function Membros({ b, recarregar }) {
   const [ocupado, executar] = useAcao();
   const travado = b.encerrado || b.arquivado;
@@ -207,6 +253,7 @@ function Membros({ b, recarregar }) {
             {p.assinou ? <Selo tipo="ok">Votou</Selo> : p.reassinar && !b.encerrado ? <Selo tipo="falta">Falta assinar de novo</Selo> : <Selo tipo="falta">{b.encerrado ? 'Não votou' : 'Falta votar'}</Selo>}
             <label className="chave"><input type="checkbox" role="switch" checked={p.pago} disabled={travado || ocupado}
               aria-label={`Pix de ${p.nome || p.email} confirmado`} onChange={(e) => enviar('pix', { email: p.email, pago: e.target.checked })} />Pix</label>
+            <Comprovante b={b} p={p} travado={travado} recarregar={recarregar} />
             {!travado && <button type="button" className="texto" disabled={ocupado} aria-label={`Tirar ${p.nome || p.email} do bolão`}
               onClick={() => enviar('membros', { email: p.email, participa: false })}>Tirar</button>}
           </li>

@@ -92,6 +92,15 @@ export function chavePix(v) {
   return null;
 }
 
+/** Tipo do arquivo pelos primeiros bytes, sem confiar no que o navegador disse. Só os aceitos como comprovante. */
+export function tipoArquivo(b) {
+  if (b.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
+  if (b.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  if (b.toString('latin1', 0, 5) === '%PDF-') return 'application/pdf';
+  return null;
+}
+
 export function validNumbers(a, qtd = 10, max = 60) {
   return Array.isArray(a) && a.length === qtd && new Set(a).size === qtd &&
     a.every((n) => Number.isInteger(n) && n >= 1 && n <= max);

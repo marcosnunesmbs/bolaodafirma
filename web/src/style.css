@@ -35,7 +35,7 @@ textarea{resize:vertical}input[type=checkbox]{width:18px;height:18px;accent-colo
 .conta button{background:none;border-color:#4d7a69;color:#fff}.conta button:hover:not(:disabled){border-color:#fff}
 #tela{padding:20px clamp(16px,2.6vw,36px) 48px;max-width:1080px;width:100%;outline:0;box-shadow:none}
 .topo{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-bottom:16px}
-.acoes{display:flex;flex-wrap:wrap;gap:10px}.fim{justify-content:end}.centro{justify-content:center}.entre{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;min-height:28px}.entre .texto{min-height:28px;margin-left:auto}
+.acoes{display:flex;flex-wrap:wrap;gap:10px}.fim{justify-content:end}.centro{justify-content:center}.entre{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;min-height:28px}.entre h2{white-space:nowrap}.entre:has(>p){flex-wrap:wrap}.entre .texto{min-height:28px;margin-left:auto}
 .pilha{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .painel{background:var(--branco);border:1px solid var(--linha);border-radius:var(--raio);padding:16px}.painel>*+*{margin-top:12px}
 .linha{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}.linha>*+*{margin-top:0}.linha>div:first-child{flex:1 1 260px}
@@ -115,6 +115,7 @@ background:radial-gradient(circle at 34% 26%,color-mix(in srgb,var(--cor) 62%,#f
 .bola.disputa{outline:2px dashed #b98a00;outline-offset:2px}.por-votos .bolas:has(.disputa){gap:10px}
 .divisa{padding-top:12px;border-top:1px solid var(--linha)}.nota.boa{background:#d3f0e0;color:#0d5636}
 .lista>li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:7px 0;border-top:1px solid var(--linha)}.lista>li:first-child{border-top:0}
+.imagem-comprovante{display:block;max-width:100%;max-height:60vh;margin-inline:auto;border:1px solid var(--linha);border-radius:9px}
 .escolhas{flex:0 1 auto}.escolhas .bolas{gap:4px}.escolhas .bola{width:26px;height:26px;font-size:.8rem;box-shadow:none}
 .pessoa{flex:1 1 150px;line-height:1.3;min-width:0;overflow-wrap:anywhere}.pessoa span{display:block;font-size:.84rem;color:var(--suave)}
 .loterias{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
@@ -154,7 +155,7 @@ background:radial-gradient(circle at 34% 26%,color-mix(in srgb,var(--cor) 62%,#f
 #tela{padding:12px 12px calc(var(--rodape) + 20px)}.painel{padding:14px}.dobra{padding:0 14px}.topo .botao{display:none}
 .capa{padding:12px 14px;grid-template-columns:minmax(0,1fr)}.voltar{min-height:36px;margin:-8px 0 0 -4px}.sorteio{justify-items:start}.capa dl{gap:0 16px}
 .chave-pix button{width:100%}.pilha:has(.voto-acoes)>.pagamento:last-child{margin-bottom:70px}.pilha:has(.voto-acoes)>.votacao:not(:last-child){padding-bottom:0}
-.escolhas{order:1;flex:1 1 240px}.escolhas .bolas{gap:3px}.escolhas .bola{width:24px;height:24px}.chave~.texto{order:2;margin-left:auto}
+.escolhas{order:1;flex:1 1 240px}.escolhas .bolas{gap:3px}.escolhas .bola{width:24px;height:24px}.chave~.texto{order:2;margin-left:auto}.chave~.comprovante{margin:0 auto 0 0;padding:0}.lista>li:has(.comprovante) .escolhas{flex-basis:100%}
 .abas{margin:4px -12px 10px;padding:0 4px}.abas a{min-height:44px}
 .papel{padding:16px 12px 12px}.numeros{grid-template-columns:repeat(var(--cols-cel),minmax(0,1fr));gap:6px}
 .volante{max-width:calc(var(--cols-cel)*58px + 24px);min-width:min(100%,300px)}

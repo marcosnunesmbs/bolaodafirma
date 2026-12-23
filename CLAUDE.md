@@ -22,7 +22,7 @@ There is no linter. Node >= 22.13 is required because the app uses the built-in 
 - `web/` is the React front, built by Vite into `dist/`, which Express serves. With `--dev`, `src/server.js` mounts Vite as middleware instead, so there is one process and one port. Routing is by URL hash (`useRota` in `api.js`); `useDados` fetches and `useAcao` runs mutations and reports errors. No router, state or CSS library.
 - The voting ticket is `web/src/Volante.jsx`; its rules (marking, "surpresinha" quick pick that keeps hand-picked numbers) are in `web/src/voto.js`, free of React so `node --test` can cover them. Lottery colors come from `data-loteria` in `style.css`; a new entry in `MODALIDADES` also needs a color there, a column count in `COLUNAS`, and an entry in `VISUAL` (`src/document.js`), which repeats the color for the final document.
 
-Data model: `pessoas` is who may log in; `membros` links people to a pool (`boloes`) and holds the Pix flag; `assinaturas` is one signature and vote per person per pool.
+Data model: `pessoas` is who may log in; `membros` links people to a pool (`boloes`) and holds the Pix flag; `assinaturas` is one signature and vote per person per pool; `comprovantes` is an optional Pix receipt per person per pool.
 
 ## Invariants spanning several files
 
@@ -30,7 +30,8 @@ Data model: `pessoas` is who may log in; `membros` links people to a pool (`bolo
 - **Only confirmed votes count**: signed the current term, still a member, and marked as paid. Use `signatures(b)` rather than querying the table. The exception is the "Mais votados" tab (`ranking(b)`), which previews every signed vote while the pool is open.
 - **Closing is one-way.** `closed(b)` is true once the admin closes the pool or its deadline passes. Mutating pool routes use `openOnly` (except the draw date, `sorteio`, which is not part of the term and may be postponed); the result and document only become available after closing, except that the admin gets the document earlier as a watermarked preview.
 - **The tie-break must stay reproducible.** Ties at the cutoff are ordered by `sha256("seed:number")`. From term version 3 the seed is the server time when the admin closes (`sementeDe`, Brasília time, digits with milliseconds), recorded once by `/encerrar`; if the deadline passed first, the admin still confirms the closing when there is a tie. Versions 1 and 2 use an external number typed in `/semente`. The term describes this algorithm, so the two must change together.
-- **`SECRET_KEY` also derives the key that encrypts CPFs** (AES-256-GCM). Changing it makes stored CPFs unreadable.
+- **`SECRET_KEY` also derives the key that encrypts CPFs and Pix receipts** (AES-256-GCM). Changing it makes them unreadable.
+- Pix receipts are visible only to the admin and their owner; others see just the file hash in the document. PDFs are rasterized to JPEG in the browser (`web/src/comprovante.js`, pdf.js loaded on demand) because an embedded PDF does not print. `/comprovante` parses its own large JSON body, after the admin check.
 - Archived pools (`arquivado_em`) are read-only and visible only to the admin; `loadPool` enforces both. Deleting a pool with signatures or payments requires archiving it first and repeating its name.
 - Non-members get 404 for a pool. CPFs in the document are masked except for the viewer's own and for the admin, but the records hash covers the full data so it is identical for every viewer.
 - POST requests must be JSON (otherwise 415), and `/api/codigo` answers the same whether or not the email is registered.

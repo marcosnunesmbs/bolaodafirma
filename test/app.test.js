@@ -306,6 +306,62 @@ test('prévia do documento: só o organizador, antes de encerrar, sem travar nad
   assert.equal((await call(url, null, ana)).status, 200);
 });
 
+test('comprovante do Pix: opcional, cifrado, no documento e só para o organizador e o dono', async (t) => {
+  config.db = 'file:bolao-comprovante?mode=memory&cache=shared';
+  const { call, login, assinar } = await subir(t);
+  const db = new DatabaseSync(config.db);
+  config.db = ':memory:';
+  t.after(() => db.close());
+  const admin = await login('admin@ex.com');
+  await call('/api/admin/pessoas', { pessoas: [{ email: 'ana@ex.com' }, { email: 'beto@ex.com' }] }, admin);
+  const [ana, beto] = [await login('ana@ex.com'), await login('beto@ex.com')];
+  const { id } = (await call('/api/admin/boloes', { ...bolao, membros: ['ana@ex.com', 'beto@ex.com'] }, admin)).json;
+  const adm = `/api/admin/boloes/${id}`;
+  const b64 = (hex, resto = 'segredo do banco') => Buffer.concat([Buffer.from(hex, 'hex'), Buffer.from(resto)]).toString('base64');
+  const png = b64('89504e470d0a1a0a'), jpg = b64('ffd8ff'), pdf = Buffer.from('%PDF-1.7 segredo do banco').toString('base64');
+  const enviar = (corpo, quem = admin) => call(`${adm}/comprovante`, { email: 'ana@ex.com', nome: 'pix.png', ...corpo }, quem);
+
+  await assinar(id, { nome: 'Ana da Silva', cpf: '529.982.247-25', dezenas: dez, aceito: true }, ana);
+  assert.equal((await enviar({ dados: png })).status, 409); // Pix ainda não confirmado
+  await call(`${adm}/pix`, { email: 'ana@ex.com', pago: true }, admin);
+  assert.equal((await enviar({ dados: png }, ana)).status, 403);
+  assert.equal((await enviar({ dados: Buffer.from('<svg>').toString('base64') })).status, 400);
+  assert.equal((await enviar({ dados: pdf })).status, 400); // PDF sem as páginas
+  assert.equal((await enviar({ dados: b64('89504e470d0a1a0a', 'x'.repeat(5 * 1024 * 1024)) })).status, 413);
+  assert.equal((await enviar({ dados: 'A'.repeat(17 * 1024 * 1024) })).status, 413);
+  assert.equal((await enviar({ dados: png })).status, 200);
+  assert.equal((await enviar({ dados: pdf, paginas: [jpg, jpg], nome: 'pix.pdf' })).status, 200); // troca
+  const linhas = db.prepare('SELECT * FROM comprovantes').all();
+  assert.equal(linhas.length, 1);
+  assert.ok(!Buffer.from(linhas[0].dados).includes('segredo') && !Buffer.from(linhas[0].imagens).includes('segredo'));
+
+  const c = (await call(`/api/boloes/${id}`, null, admin)).json.lista.find((p) => p.email === 'ana@ex.com').comprovante;
+  assert.deepEqual([c.tipo, c.paginas], ['application/pdf', 2]);
+  const url = `/boloes/${id}/comprovantes/${c.id}`;
+  assert.ok((await call(url, null, ana)).text.startsWith('%PDF-'));
+  for (const [p, quem, status] of [[url, beto, 404], [`${url}/0`, beto, 404], [url, null, 401], [`${url}/1`, admin, 200], [`${url}/2`, admin, 404], [`${url}/x`, admin, 404]])
+    assert.equal((await call(p, null, quem)).status, status, p);
+
+  // quem pagou e não assinou aparece no documento, com o comprovante
+  await call(`${adm}/pix`, { email: 'beto@ex.com', pago: true }, admin);
+  await enviar({ email: 'beto@ex.com', dados: pdf, paginas: [jpg] });
+  const previa = (await call(`/boloes/${id}/documento`, null, admin)).text;
+  assert.match(previa, /ainda não assinaram o termo[^<]*<\/strong> beto@ex\.com/);
+  assert.equal(previa.split('<img').length - 1, 3);
+  await call(`${adm}/pix`, { email: 'beto@ex.com', pago: false }, admin);
+  await enviar({ email: 'beto@ex.com' });
+
+  await call(`${adm}/encerrar`, {}, admin);
+  assert.equal((await enviar({ dados: png })).status, 409);
+  const [docAdmin, docAna, docBeto] = await Promise.all([admin, ana, beto].map(async (q) => (await call(`/boloes/${id}/documento`, null, q)).text));
+  for (const doc of [docAdmin, docAna]) assert.equal(doc.split('<img').length - 1, 2);
+  assert.ok(!docBeto.includes('<img') && docBeto.includes(linhas[0].hash));
+
+  await call(`${adm}/arquivar`, { arquivar: true }, admin);
+  assert.equal((await call(`${adm}/excluir`, { nome: bolao.nome }, admin)).status, 200);
+  assert.equal(db.prepare('SELECT count(*) n FROM comprovantes').get().n, 0);
+});
+
 test('sobra: cada confirmado vê quanto recebe de volta', async (t) => {
   const { call, login, assinar } = await subir(t);
   const admin = await login('admin@ex.com');

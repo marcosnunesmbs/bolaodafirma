@@ -51,29 +51,34 @@ table{border-collapse:collapse;width:100%}tr{break-inside:avoid}td,th{padding:7p
 .registro{break-inside:avoid;border:1px solid #d3ddd7;border-radius:10px;overflow:hidden}.registro header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;padding:8px 12px;background:color-mix(in srgb,var(--cor) 10%,#fff);border-left:4px solid var(--cor)}
 .registro th{width:200px;font-weight:600;color:#33473e}.registro td{overflow-wrap:anywhere}.registro td,.registro th{padding:5px 12px}.registro tr:last-child>*{border-bottom:0}
 .selo{padding:2px 10px;border-radius:99px;font-size:11.5px;font-weight:600;background:#e2eae5;color:#33473e}.selo.ok{background:#d3f0e0;color:#0d5636}.selo.erro{background:#b3261e;color:#fff}
+.comprovantes{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}figure{margin:0;break-inside:avoid;border:1px solid #d3ddd7;border-radius:10px;overflow:hidden}
+figcaption{padding:7px 12px;background:color-mix(in srgb,var(--cor) 10%,#fff);border-left:4px solid var(--cor)}figure img{display:block;max-width:100%;max-height:150mm;margin:0 auto}
 .imprimir{display:block;margin:20px auto 0;padding:9px 18px;border:0;border-radius:9px;background:var(--cor);color:#fff;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
 .previa{max-width:820px;margin:14px auto 0;padding:10px 16px;border-radius:9px;background:#ffe9a8;color:#5c4300;text-align:center}
 .marca{position:fixed;inset:0;z-index:1;display:grid;place-items:center;pointer-events:none;font:italic 800 150px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:#b3261e;opacity:.13;rotate:-28deg}
 @media screen and (max-width:640px){.marca{font-size:90px}}
-@media screen and (max-width:640px){.folha{margin:12px 0 0;padding:14px;border-radius:0}.dados{grid-template-columns:1fr 1fr}.aposta{flex-direction:column;align-items:flex-start;padding:14px}.rolar{overflow-x:auto}.pessoas{min-width:600px}.registro th{width:120px}}
+@media screen and (max-width:640px){.folha{margin:12px 0 0;padding:14px;border-radius:0}.dados{grid-template-columns:1fr 1fr}.comprovantes{grid-template-columns:1fr}.aposta{flex-direction:column;align-items:flex-start;padding:14px}.rolar{overflow-x:auto}.pessoas{min-width:600px}.registro th{width:120px}}
 @media print{body{background:none}.folha{max-width:none;margin:0;padding:0;box-shadow:none}.imprimir{display:none}.pagina{padding-top:0;border:0}}`;
 
-export function documentHTML({ preview = false, title, contest, modalidade, dezenas, cota, valor, sorteio, encerrado, term, people, result, seed, settlement,
+export function documentHTML({ preview = false, title, contest, modalidade, dezenas, cota, valor, sorteio, encerrado, term, people, unsigned = [], result, seed, settlement,
   organizer, termHash, hash }) {
   const { nome: loteria, max } = MODALIDADES[modalidade];
   const { cor, colunas } = VISUAL[modalidade];
   const confirmados = people.filter((p) => p.pago);
   const pendentes = people.filter((p) => !p.pago);
   const escolhidos = result.escolhidos || [];
+  const comprovantes = [...people, ...unsigned.map((p) => ({ ...p, semAssinar: true }))]
+    .flatMap((p) => (p.receipt?.pages || []).map((url, i, a) => ({ name: p.name, semAssinar: p.semAssinar, url, n: i + 1, total: a.length })));
   const linha = (p) => `<tr><td><strong>${esc(p.name)}</strong><br><small>${esc(p.email)}</small></td><td>${esc(fmtCPF(p.cpf))}</td>
     <td>${data(p.at)}<br><small>IP ${esc(p.ip)}</small></td><td>${bolas(p.numbers)}</td></tr>`;
-  const registro = ({ name, email, at, ip, pago, audit: a }) => `<section class="registro"><header><h3>${esc(name)}</h3>${
+  const registro = ({ name, email, at, ip, pago, receipt, audit: a }) => `<section class="registro"><header><h3>${esc(name)}</h3>${
     a.matches === null ? '<span class="selo">Sem comparação</span>' : a.matches ? '<span class="selo ok">Confere</span>' : '<span class="selo erro">Não confere</span>'}</header><table>
 <tr><th>E-mail que recebeu o código</th><td>${esc(email)}</td></tr>
 ${a.full ? `<tr><th>Entrou com o código em</th><td>${a.login ? `${data(a.login.at)}, IP ${esc(a.login.ip)}` : 'Sem registro'}</td></tr>` : ''}
 <tr><th>Assinou em (Brasília)</th><td>${data(at)}${a.full ? `, IP ${esc(ip)}` : ''}${a.times > 1 ? `. Assinou ${a.times} vezes; vale a última.` : ''}</td></tr>
 ${a.full ? `<tr><th>Aparelho e navegador</th><td>${esc(a.agent || 'Não informado')}</td></tr>` : ''}
 <tr><th>Pix</th><td>${pago ? 'Confirmado pelo organizador' : 'Não confirmado'}</td></tr>
+${receipt ? `<tr><th>Comprovante do Pix</th><td>Anexado pelo organizador em ${data(receipt.at)}<br><small>SHA-256 do arquivo: <code>${receipt.hash}</code></small></td></tr>` : ''}
 <tr><th>Código da assinatura</th><td><code>${a.code}</code></td></tr>
 <tr><th>Texto que gera o código</th><td><code>${esc(a.text)}</code></td></tr>
 <tr><th>Conferência</th><td>${a.matches === null ? 'Sem registro da hora da assinatura para comparar' : a.matches
@@ -106,7 +111,8 @@ ${seed && result.empate.length ? `<div class="nota"><strong>Desempate</strong> e
 ${settlement?.cada ? `<p class="nota">${settlement.falta ? `Faltaram ${reais(settlement.falta)} para o bilhete. Cada participante confirmado completa` : `Sobraram ${reais(settlement.sobra)} do bilhete. Cada participante confirmado recebe de volta`} ${reais(settlement.cada)}.</p>` : ''}</section>
 <section class="bloco"><h2>Participantes confirmados (${confirmados.length})</h2>
 <div class="rolar"><table class="pessoas"><colgroup><col style="width:30%"><col style="width:17%"><col style="width:20%"><col></colgroup><thead><tr><th>Participante</th><th>CPF</th><th>Assinado em (Brasília)</th><th>Voto</th></tr></thead><tbody>${confirmados.map(linha).join('')}</tbody></table></div>
-${pendentes.length ? `<p><strong>Assinaram sem Pix confirmado e não participam:</strong> ${pendentes.map((p) => esc(p.name)).join(', ')}.</p>` : ''}</section>
+${pendentes.length ? `<p><strong>Assinaram sem Pix confirmado e não participam:</strong> ${pendentes.map((p) => esc(p.name)).join(', ')}.</p>` : ''}
+${unsigned.length ? `<p class="nota"><strong>${preview ? 'Pagaram, mas ainda não assinaram o termo, e por isso não entram' : 'Pagaram, mas não assinaram o termo, e por isso não participam'}:</strong> ${unsigned.map((p) => esc(p.name)).join(', ')}.</p>` : ''}</section>
 ${votos ? `<section class="bloco"><h2>Votos por dezena</h2><dl class="votos">${votos}</dl>${escolhidos.length ? '<p><small>Em cinza, as que ficaram de fora da aposta.</small></p>' : ''}</section>` : ''}
 <section class="bloco"><h2>Termo</h2><ol class="termo">${term.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
 <p><small>SHA-256 do termo: <code>${termHash}</code>${preview ? '' : `<br>SHA-256 dos registros: <code>${hash}</code>`}</small></p></section>
@@ -114,5 +120,8 @@ ${votos ? `<section class="bloco"><h2>Votos por dezena</h2><dl class="votos">${v
 <p>Cada pessoa entrou com um código enviado ao próprio e-mail, leu o termo e assinou. Na hora, o site gravou um código que junta o nome, as dezenas e o termo assinado. Se algum deles mudasse depois, o código seria outro.</p>
 <p>Para conferir por conta própria, cole o "texto que gera o código" em qualquer calculadora de SHA-256: o resultado tem de ser igual ao código da assinatura. A última parte do texto é o SHA-256 do termo, igual para todos.</p>
 ${people.map(registro).join('')}</section>
+${comprovantes.length ? `<section class="bloco pagina"><h2>Comprovantes do Pix</h2>
+<p class="suave">Imagens anexadas pelo organizador. Cada participante vê só o próprio comprovante.</p>
+<div class="comprovantes">${comprovantes.map((c) => `<figure><figcaption><strong>${esc(c.name)}</strong>${c.total > 1 ? `, página ${c.n} de ${c.total}` : ''}${c.semAssinar ? ' (não assinou o termo)' : ''}</figcaption><img src="${esc(c.url)}" alt="Comprovante do Pix de ${esc(c.name)}"></figure>`).join('')}</div></section>` : ''}
 </main></body></html>`;
 }

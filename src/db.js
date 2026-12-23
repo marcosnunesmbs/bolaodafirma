@@ -55,6 +55,9 @@ export function openDB(now) {
   if (!db.prepare('PRAGMA table_info(boloes)').all().some((c) => c.name === 'pix_chave'))
     db.exec(`BEGIN; ALTER TABLE boloes ADD COLUMN pix_chave TEXT; ALTER TABLE boloes ADD COLUMN pix_nome TEXT;
       ALTER TABLE boloes ADD COLUMN pix_banco TEXT; COMMIT;`);
+  // comprovantes de Pix, cifrados: `dados` é o arquivo enviado e `imagens`, as páginas de um PDF desenhadas em JPEG
+  db.exec(`CREATE TABLE IF NOT EXISTS comprovantes(id INTEGER PRIMARY KEY AUTOINCREMENT, bolao INTEGER, email TEXT, nome TEXT, tipo TEXT,
+    hash TEXT, em TEXT, paginas INTEGER, dados BLOB, imagens BLOB, UNIQUE(bolao, email))`);
   db.prepare("INSERT OR IGNORE INTO pessoas VALUES(?,'',?)").run(config.admin, now().toISOString());
   return db;
 }

@@ -24,6 +24,7 @@ Testes: `npm test`.
 3. Em **Novo bolão**, informe loteria, concurso, dezenas, quantas pessoas dividem, prazo, data do sorteio e quem participa. Envie o link do site ao grupo.
    Cadastre também a chave Pix, o nome e o banco de quem recebe: quem não pagou vê esses dados em **Meu voto**.
 4. Em **Participantes e Pix**, marque quem pagou **antes do prazo**. Só contam os votos de quem assinou e pagou.
+   Se quiser, anexe ali o comprovante (imagem ou PDF, até 5 MB). Ele entra no documento final; cada participante vê só o próprio.
 5. Em **Meu voto**, cada um marca o volante. A surpresinha sorteia tudo ou só completa o que falta. Depois, lê o termo e assina.
 6. Em **Mais votados**, todos acompanham a prévia. Ela conta quem já assinou; o resultado final conta só quem também pagou.
 7. No prazo (ou em "Encerrar votação"), o bolão trava. Empate na última vaga é decidido pelo horário do encerramento. Se o prazo acabou sozinho e houve empate, confirme o encerramento em **Resultado**.
