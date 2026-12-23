@@ -150,6 +150,11 @@ test('fluxo completo', async (t) => {
   const doc = (await call(`/boloes/${id}/documento`, null, admin)).text;
   assert.ok(doc.includes('529.982.247-25') && doc.includes('Ana da Silva') && doc.includes('completa R$ 1.190,00'));
 
+  // registro das assinaturas: código refeito por fora, dados técnicos só para o organizador e a própria pessoa
+  const codigo = /Texto que gera o código<\/th><td><code>([^<]+)/.exec(doc)[1].replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c));
+  assert.ok(codigo.startsWith('Ana da Silva|[1,2,3') && doc.includes(createHash('sha256').update(codigo).digest('hex')));
+  assert.ok(doc.includes('Confere com o código') && doc.includes('Assinou 2 vezes') && doc.includes('Aparelho e navegador'));
+
   // outro bolão é independente
   const b2 = (await call('/api/admin/boloes', { ...bolao, modalidade: 'quina', dezenas: 5, membros: ['ana@ex.com'] }, admin)).json.id;
   assert.equal((await assinar(b2, { ...voto, dezenas: [1, 2, 3, 4, 80] }, ana)).status, 200);
@@ -219,10 +224,15 @@ test('termo novo: pede nova assinatura com o voto anterior, e o horário do ence
   assert.deepEqual([visto.minha, visto.reassinar, visto.pago, visto.anterior.dezenas, visto.anterior.nome], [null, true, true, dez, 'Ana da Silva']);
   assert.equal(visto.termo.length, 10);
   assert.equal((await ver(id, admin)).anterior, null);
+  assert.deepEqual((await ver(id, admin)).lista.find((p) => p.email === 'ana@ex.com').dezenas, []); // voto sem validade
   assert.equal((await ver(id, admin)).lista.find((p) => p.email === 'ana@ex.com').reassinar, true);
   await assinar(id, voto, ana);
   visto = await ver(id, ana);
   assert.deepEqual([visto.minha.dezenas, visto.reassinar, visto.anterior], [dez, false, null]);
+
+  // só o organizador vê o voto de cada um
+  assert.deepEqual((await ver(id, admin)).lista.find((p) => p.email === 'ana@ex.com').dezenas, dez);
+  assert.equal(visto.lista, undefined);
 
   // empate entre 1 e 60; encerrar grava a semente uma vez só
   await assinar(id, outro, admin);
@@ -234,6 +244,9 @@ test('termo novo: pede nova assinatura com o voto anterior, e o horário do ence
   assert.deepEqual([r.semente, r.empate, r.escolhidos.length], ['20981231090000007', [1, 60], 10]);
   assert.equal((await call(`${adm}/semente`, { semente: '12345' }, admin)).status, 409);
   const doc = (await call(`/boloes/${id}/documento`, null, ana)).text;
+  assert.equal(doc.split('Aparelho e navegador').length, 2); // Ana só vê o próprio
+  db.prepare("UPDATE assinaturas SET numbers='[2,3,4,5,6,7,8,9,10,59]' WHERE bolao=? AND email='admin@ex.com'").run(id);
+  assert.equal((await call(`/boloes/${id}/documento`, null, ana)).text.split('NÃO CONFERE').length, 2); // adulteração aparece
   for (const n of [1, 60]) assert.ok(doc.includes(createHash('sha256').update(`20981231090000007:${n}`).digest('hex')));
 
   // prazo vencido com empate: trava no prazo e espera a confirmação do organizador

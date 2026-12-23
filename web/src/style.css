@@ -112,7 +112,8 @@ background:radial-gradient(circle at 34% 26%,color-mix(in srgb,var(--cor) 62%,#f
 .por-votos.fora .bola{background:#dbe2de;color:#46534c;box-shadow:none;text-shadow:none}
 .bola.disputa{outline:2px dashed #b98a00;outline-offset:2px}.por-votos .bolas:has(.disputa){gap:12px}
 .divisa{padding-top:18px;border-top:1px solid var(--linha)}.nota.boa{background:#d3f0e0;color:#0d5636}
-.lista li{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--linha)}.lista li:first-child{border-top:0}
+.lista>li{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--linha)}.lista>li:first-child{border-top:0}
+.escolhas{flex:1 0 100%}.escolhas .bolas{gap:6px}.escolhas .bola{width:34px;height:34px;font-size:.92rem}
 .pessoa{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.pessoa span{display:block;font-size:.9rem;color:var(--suave)}
 .loterias{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}.loterias legend{font-weight:600;margin-bottom:8px;padding:0}
 .loterias label{display:flex;align-items:center;gap:10px;min-height:58px;padding:0 14px;border:2px solid var(--linha);border-radius:12px;cursor:pointer;font:italic 800 1.3rem/1 var(--titulo);text-transform:uppercase;color:var(--cor)}

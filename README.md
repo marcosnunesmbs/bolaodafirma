@@ -27,7 +27,8 @@ Testes: `npm test`.
 5. Em **Meu voto**, cada um marca o volante. A surpresinha sorteia tudo ou só completa o que falta. Depois, lê o termo e assina.
 6. Em **Mais votados**, todos acompanham a prévia. Ela conta quem já assinou; o resultado final conta só quem também pagou.
 7. No prazo (ou em "Encerrar votação"), o bolão trava. Empate na última vaga é decidido pelo horário do encerramento. Se o prazo acabou sozinho e houve empate, confirme o encerramento em **Resultado**.
-8. Abra o documento final, salve como PDF, envie a todos e, se quiser, assine no gov.br.
+8. Abra o documento final, salve como PDF e, se quiser, assine no gov.br. A segunda parte, **Registro das assinaturas**, serve para auditar cada voto.
+   O seu PDF tem CPF, IP e aparelho de todos: guarde com você e peça que cada um abra o documento pelo site, onde os CPFs dos outros aparecem mascarados.
 
 ## Testar e limpar
 Em **Ajustes**, arquive o bolão de teste: ele some para os participantes e dá para voltar atrás. Depois de arquivado,

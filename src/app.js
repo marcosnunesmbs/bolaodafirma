@@ -57,6 +57,15 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
   // Assinaturas de um termo anterior: não valem, mas servem para pedir a nova assinatura com o voto já marcado.
   const outdated = (b) => all(`SELECT a.* FROM assinaturas a JOIN membros m ON m.bolao=a.bolao AND m.email=a.email
     WHERE a.bolao=? AND a.term_hash<>?`, b.id, termHashOf(b));
+  // Código da assinatura: gravado no log na hora de assinar, para comparar depois com o que está no banco.
+  const signatureText = (s) => `${s.name}|${s.numbers}|${s.term_hash}`;
+  const audit = (b, s) => {
+    const code = sha256(signatureText(s));
+    const signed = all("SELECT at, detail FROM log WHERE email=? AND action='assinou' AND detail LIKE ? ORDER BY rowid", s.email, `bolao=${b.id} %`);
+    const login = get("SELECT at, detail ip FROM log WHERE email=? AND action='entrou' AND at<=? ORDER BY rowid DESC LIMIT 1", s.email, s.signed_at);
+    return { code, text: signatureText(s), times: signed.length, matches: signed.length ? signed.at(-1).detail === `bolao=${b.id} ${code}` : null,
+      login, agent: s.agent };
+  };
   const currentResult = (b) => result(signatures(b).filter((s) => s.pago).map((s) => JSON.parse(s.numbers)),
     b.semente, b.dezenas, MODALIDADES[b.modalidade].max);
 
@@ -201,7 +210,8 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       lista: req.isAdmin ? all(`SELECT p.email, p.nome, m.email IS NOT NULL participa, m.pago FROM pessoas p
         LEFT JOIN membros m ON m.email=p.email AND m.bolao=? ORDER BY p.nome='', p.nome COLLATE NOCASE, p.email`, b.id)
         .map((p) => ({ email: p.email, nome: p.nome, participa: Boolean(p.participa), pago: Boolean(p.pago),
-          assinou: sigs.some((s) => s.email === p.email), reassinar: old.some((s) => s.email === p.email) })) : undefined,
+          assinou: sigs.some((s) => s.email === p.email), reassinar: old.some((s) => s.email === p.email),
+          dezenas: JSON.parse(sigs.find((s) => s.email === p.email)?.numbers ?? '[]') })) : undefined,
     });
   });
 
@@ -225,7 +235,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     const sorted = JSON.stringify([...numbers].sort((a, b) => a - b));
     run('INSERT OR REPLACE INTO assinaturas VALUES(?,?,?,?,?,?,?,?,?)', b.id, req.email, name, encrypt(cpf), sorted,
       now().toISOString(), req.ip, String(req.headers['user-agent'] || '').slice(0, 300), termHashOf(b));
-    log(req.email, 'assinou', `bolao=${b.id} ${sha256(`${name}|${sorted}|${termHashOf(b)}`)}`);
+    log(req.email, 'assinou', `bolao=${b.id} ${sha256(signatureText({ name, numbers: sorted, term_hash: termHashOf(b) }))}`);
     res.json({ ok: true });
   });
 
@@ -442,8 +452,10 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     const sigs = signatures(b);
     const people = sigs.map((s) => {
       const cpf = decrypt(s.cpf);
+      const mine = req.isAdmin || s.email === req.email;
       return { email: s.email, name: s.name, numbers: JSON.parse(s.numbers), at: s.signed_at, ip: s.ip, pago: Boolean(s.pago),
-        cpf: req.isAdmin || s.email === req.email ? cpf : `***.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-**` };
+        audit: { ...audit(b, s), full: mine },
+        cpf: mine ? cpf : `***.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-**` };
     });
     // o hash cobre os dados completos, então é o mesmo para todos que abrirem
     const hash = sha256(JSON.stringify({ termo: termOf(b), seed: b.semente,

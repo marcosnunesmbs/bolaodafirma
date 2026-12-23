@@ -210,6 +210,7 @@ function Membros({ b, recarregar }) {
               aria-label={`Pix de ${p.nome || p.email} confirmado`} onChange={(e) => enviar('pix', { email: p.email, pago: e.target.checked })} />Pix</label>
             {!travado && <button type="button" className="texto" disabled={ocupado} aria-label={`Tirar ${p.nome || p.email} do bolão`}
               onClick={() => enviar('membros', { email: p.email, participa: false })}>Tirar</button>}
+            {p.dezenas.length > 0 && <div className="escolhas" role="group" aria-label={`Dezenas de ${p.nome || p.email}`}><Bolas nums={p.dezenas} /></div>}
           </li>
         ))}</ul>
       </section>
