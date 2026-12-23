@@ -1,13 +1,14 @@
-# Feito para o Coolify (Build Pack: Docker Compose). O domínio é configurado lá, apontando para a porta 3000.
+# Feito para o Coolify (Build Pack: Docker Compose). O domínio é configurado lá, apontando para a porta de APP_PORT.
+# A porta fica só na rede interna do Docker; nada é aberto no servidor.
 services:
   app:
     build: .
     restart: unless-stopped
     expose:
-      - "3000"
+      - "${APP_PORT:-3000}"
     environment:
       NODE_ENV: production
-      PORT: "3000"
+      PORT: ${APP_PORT:-3000}
       DB_PATH: /app/data/bolao.db
       # obrigatórias: sem elas o deploy para com erro
       SECRET_KEY: ${SECRET_KEY:?gere uma chave de 64 caracteres e nunca troque}
@@ -21,7 +22,7 @@ services:
       # banco com votos, assinaturas e CPFs: não apague este volume
       - bolao-dados:/app/data
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$$PORT/"]
       interval: 30s
       timeout: 5s
       retries: 3

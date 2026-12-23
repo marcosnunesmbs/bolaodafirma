@@ -13,7 +13,7 @@ O `npm start` gera a interface e sobe o site. Para desenvolver, use `npm run dev
 Testes: `npm test`.
 
 ## Publicar no Coolify
-- Build Pack **Docker Compose**, arquivo `docker-compose.yml`. No domínio, aponte para a porta 3000 (`https://seu-dominio:3000`).
+- Build Pack **Docker Compose**, arquivo `docker-compose.yml`. A porta interna vem de `APP_PORT` (padrão 3000); use a mesma no domínio, por exemplo `https://seu-dominio:3457` com `APP_PORT=3457`.
 - Preencha `SECRET_KEY`, `ADMIN_EMAIL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` e `SMTP_FROM`.
 - O volume `bolao-dados` guarda o banco. Apagá-lo apaga votos e assinaturas.
 - Use HTTPS (o cookie de sessão só funciona assim em produção).

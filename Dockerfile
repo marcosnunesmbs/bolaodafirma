@@ -15,5 +15,4 @@ COPY src ./src
 COPY --from=build /app/dist ./dist
 RUN mkdir data && chown node:node data
 USER node
-EXPOSE 3000
 CMD ["node", "src/server.js"]
