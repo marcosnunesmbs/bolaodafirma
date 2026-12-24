@@ -72,6 +72,22 @@ test('chave Pix: reconhece o tipo e normaliza', () => {
   for (const v of ['', '123', '111.111.111-11', 'fulano@', null]) assert.equal(chavePix(v), null);
 });
 
+test('sair de todos os aparelhos encerra só as sessões da própria pessoa', async (t) => {
+  let hora = Date.now();
+  const { call, login } = await subir(t, { now: () => new Date(hora) });
+  const admin = await login('admin@ex.com');
+  await call('/api/admin/pessoas', { pessoas: [{ email: 'ana@ex.com' }] }, admin);
+  const entrar = async () => { hora += 120_000; return login('ana@ex.com'); };
+  const [a, b, c] = [await entrar(), await entrar(), await entrar()];
+  const status = (...s) => Promise.all(s.map(async (q) => (await call('/api/eu', null, q)).status));
+  await call('/api/sair', {}, a);
+  assert.deepEqual(await status(a, b, c), [401, 200, 200]);
+  assert.equal((await call('/api/sair/todos', {}, a)).status, 401); // sessão encerrada não derruba as outras
+  assert.equal((await call('/api/sair/todos', {}, b)).status, 200);
+  assert.deepEqual(await status(b, c, admin), [401, 401, 200]);
+  assert.deepEqual(await status(await entrar()), [200]);
+});
+
 test('Pix do bolão: só para quem participa, e mudar não invalida assinatura', async (t) => {
   const { call, login, assinar } = await subir(t);
   const admin = await login('admin@ex.com');

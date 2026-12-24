@@ -27,9 +27,16 @@ export default function App() {
   /** Abre uma confirmação e resolve com true ou false. */
   const confirmar = useCallback((p) => new Promise((ok) => setPergunta({ ...p, ok })), []);
   const responder = (r) => { pergunta.ok(r); setPergunta(null); };
-  const sair = useCallback(async () => {
-    try { await api('/api/sair', {}); location.hash = '#/'; setEu(null); } catch (e) { falhou(e); }
-  }, [falhou]);
+  const [saindo, setSaindo] = useState(false); // janela que pergunta de onde sair
+  const sair = async (todos) => {
+    setSaindo(false);
+    try {
+      await api(todos ? '/api/sair/todos' : '/api/sair', {});
+      location.hash = '#/';
+      setEu(null);
+      if (todos) avisar('Você saiu de todos os aparelhos.');
+    } catch (e) { falhou(e); }
+  };
 
   useEffect(() => { recarregarEu(); }, [recarregarEu, rota]);
   useEffect(() => {
@@ -48,7 +55,7 @@ export default function App() {
     const Tela = rota === 'bolao' ? Bolao : rota === 'participantes' && eu.admin ? Pessoas : rota === 'novo' && eu.admin ? NovoBolao : Boloes;
     conteudo = (
       <div className="app">
-        <Menu eu={eu} rota={rota} sair={sair} />
+        <Menu eu={eu} rota={rota} sair={() => setSaindo(true)} />
         <main id="tela" ref={tela} tabIndex={-1}><Tela key={id} id={id} aba={aba} /></main>
       </div>
     );
@@ -60,6 +67,15 @@ export default function App() {
         {aviso && <div className={aviso.erro ? 'aviso erro' : 'aviso'}>{aviso.texto}
           {aviso.desfazer && <button onClick={() => { aviso.desfazer(); setAviso(null); }}>Desfazer</button>}</div>}
       </div>
+      {saindo && (
+        <Janela titulo="Sair" aoFechar={() => setSaindo(false)}>
+          <p>Se você entrou em outro celular ou computador, dá para encerrar o acesso em todos de uma vez. Para voltar, é só pedir um novo código.</p>
+          <div className="acoes fim">
+            <button onClick={() => sair(true)}>Sair de todos os aparelhos</button>
+            <button className="primario" onClick={() => sair(false)}>Sair deste aparelho</button>
+          </div>
+        </Janela>
+      )}
       {pergunta && (
         <Janela titulo={pergunta.titulo} aoFechar={() => responder(false)}>
           <p>{pergunta.texto}</p>
@@ -88,7 +104,7 @@ function Menu({ eu, rota, sair }) {
         </nav>
       )}
       <div className="conta">
-        <span>{eu.email}</span>
+        <span title={eu.email}>{eu.email}</span>
         <button onClick={sair}><Icone nome="sair" tam={20} />Sair</button>
       </div>
     </header>

@@ -159,6 +159,14 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     res.json({ ok: true });
   });
 
+  // encerra todas as sessões da própria pessoa, inclusive esta
+  app.post('/api/sair/todos', auth, (req, res) => {
+    run('DELETE FROM sessions WHERE email=?', req.email);
+    log(req.email, 'saiu de todos', req.ip);
+    res.clearCookie('s');
+    res.json({ ok: true });
+  });
+
   const pixOf = (b) => (b.pix_chave ? { chave: b.pix_chave, tipo: chavePix(b.pix_chave)?.tipo, nome: b.pix_nome, banco: b.pix_banco } : null);
 
   const summary = (b, email) => {
