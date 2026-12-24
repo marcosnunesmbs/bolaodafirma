@@ -231,9 +231,16 @@ function Comprovante({ b, p, travado, recarregar }) {
 }
 
 function Membros({ b, recarregar }) {
+  const { confirmar } = useApp();
   const [ocupado, executar] = useAcao();
   const travado = b.encerrado || b.arquivado;
   const enviar = (rota, corpo) => executar(async () => { await api(`/api/admin/boloes/${b.id}/${rota}`, corpo); await recarregar(); });
+  const tirar = async (p) => {
+    // com o Pix confirmado o servidor recusa e explica, então nem pergunta
+    if (!p.pago && !await confirmar({ titulo: `Tirar ${p.nome || p.email} do bolão?`, acao: 'Tirar do bolão', perigo: true,
+      texto: `A pessoa deixa de ver este bolão${p.assinou ? ', e o voto dela não conta mais' : ''}.${p.comprovante ? ' O comprovante do Pix é apagado.' : ''} O cadastro no site continua, e você pode incluí-la de novo até o encerramento.` })) return;
+    enviar('membros', { email: p.email, participa: false });
+  };
   const dentro = b.lista.filter((p) => p.participa);
   const fora = b.lista.filter((p) => !p.participa);
   const recebido = dentro.filter((p) => p.pago).length * centavos(b.cota);
@@ -255,7 +262,7 @@ function Membros({ b, recarregar }) {
               aria-label={`Pix de ${p.nome || p.email} confirmado`} onChange={(e) => enviar('pix', { email: p.email, pago: e.target.checked })} />Pix</label>
             <Comprovante b={b} p={p} travado={travado} recarregar={recarregar} />
             {!travado && <button type="button" className="texto" disabled={ocupado} aria-label={`Tirar ${p.nome || p.email} do bolão`}
-              onClick={() => enviar('membros', { email: p.email, participa: false })}>Tirar</button>}
+              onClick={() => tirar(p)}>Tirar</button>}
           </li>
         ))}</ul>
       </section>

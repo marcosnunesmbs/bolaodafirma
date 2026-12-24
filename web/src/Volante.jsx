@@ -3,8 +3,8 @@ import { api, copiarTexto, dataBR, dz, useAcao, useApp } from './api.js';
 import { alternar, mesmasDezenas, novoVoto, rotuloSurpresinha, surpresinha } from './voto.js';
 import { Campo, Icone, Janela, Selo, Trevo } from './ui.jsx';
 
-// [colunas no computador, colunas no celular]: menos colunas na tela pequena, para o dedo acertar
-const COLUNAS = { 25: [5, 5], 50: [10, 5], 60: [10, 6], 80: [10, 8] };
+// números por linha, como no bilhete de papel
+const COLUNAS = { 25: 5, 50: 10, 60: 10, 80: 10 };
 
 const Rabisco = ({ n, atraso }) => (
   <svg className="rabisco" viewBox="0 0 40 40" aria-hidden="true" style={{ rotate: `${((n * 37) % 24) - 12}deg`, animationDelay: `${atraso}ms` }}>
@@ -34,10 +34,10 @@ const Guilhoche = () => (
  * `fracas` são dezenas votadas que ficaram de fora, em cinza; `carimbo` é um texto curto, como "Simulação".
  */
 export function Volante({ loteria, concurso, max, qtd, nums, auto = [], fracas = [], instrucao, carimbo, aoMarcar }) {
-  const [cols, colsCel] = COLUNAS[max] || [10, 6];
+  const cols = COLUNAS[max] || 10;
   const cheio = nums.length >= qtd;
   return (
-    <section className="volante" style={{ '--cols': cols, '--cols-cel': colsCel }} aria-label={`Volante da ${loteria}`}>
+    <section className="volante" style={{ '--cols': cols }} aria-label={`Volante da ${loteria}`}>
       <div className="papel">
         <header>
           <Guilhoche /><Trevo />
