@@ -159,6 +159,8 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     res.json({ ok: true });
   });
 
+  const pixOf = (b) => (b.pix_chave ? { chave: b.pix_chave, tipo: chavePix(b.pix_chave)?.tipo, nome: b.pix_nome, banco: b.pix_banco } : null);
+
   const summary = (b, email) => {
     const sigs = signatures(b);
     const m = get('SELECT * FROM membros WHERE bolao=? AND email=?', b.id, email);
@@ -213,7 +215,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       resultado: r && { escolhidos: r.escolhidos, empate: r.empate, semente: b.semente },
       organizador: b.organizador,
       comprovante: get('SELECT id, nome, em, paginas, situacao FROM comprovantes WHERE bolao=? AND email=?', b.id, req.email) || null,
-      pix: b.pix_chave ? { chave: b.pix_chave, tipo: chavePix(b.pix_chave)?.tipo, nome: b.pix_nome, banco: b.pix_banco } : null,
+      pix: pixOf(b),
       fonte: req.isAdmin ? b.fonte : undefined,
       lista: req.isAdmin ? all(`SELECT p.email, p.nome, m.email IS NOT NULL participa, m.pago FROM pessoas p
         LEFT JOIN membros m ON m.email=p.email AND m.bolao=? ORDER BY p.nome='', p.nome COLLATE NOCASE, p.email`, b.id)
@@ -567,7 +569,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       ...(receipts.length && { comprovantes: receipts.map((c) => [c.email, c.hash]) }) }));
     res.send(documentHTML({ preview, title: b.nome, contest: b.concurso, modalidade: b.modalidade, dezenas: b.dezenas, cota: b.cota,
       valor: b.valor, sorteio: b.sorteio, encerrado: b.encerrado_em && b.encerrado_em < b.prazo ? b.encerrado_em : b.prazo, term: termOf(b), people, unsigned, pending, result: currentResult(b), seed: b.semente, settlement: settlement(b, preview),
-      organizer: b.organizador, termHash: termHashOf(b), hash }));
+      organizer: b.organizador, pix: pixOf(b), termHash: termHashOf(b), hash }));
   });
 
   app.use(front);

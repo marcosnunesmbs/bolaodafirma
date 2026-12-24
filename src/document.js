@@ -46,6 +46,7 @@ h1,h2,h3,p,ol,ul,dl,dd{margin:0}h2{font-size:16px;line-height:1.3;color:var(--co
 code{font:11px/1.4 Consolas,ui-monospace,monospace;word-break:break-all}
 table{border-collapse:collapse;width:100%}tr{break-inside:avoid}td,th{padding:7px 9px;text-align:left;vertical-align:top;border-bottom:1px solid #d3ddd7}
 .pessoas{table-layout:fixed}.pessoas th{background:var(--cor);color:#fff;font-weight:600}.pessoas td{overflow-wrap:anywhere}.pessoas tr:nth-child(even) td{background:#f5f8f6}
+.pix{break-inside:avoid}.pix .dados{border-top:1px solid #d3ddd7;border-radius:10px}
 .votos{display:grid;gap:6px}.votos div{display:flex;gap:12px;align-items:center;break-inside:avoid}.votos dt{flex:none;width:58px;font-weight:600}
 .pagina{break-before:page;padding-top:22px;border-top:3px solid var(--cor)}
 .registro{break-inside:avoid;border:1px solid #d3ddd7;border-radius:10px;overflow:hidden}.registro header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;padding:8px 12px;background:color-mix(in srgb,var(--cor) 10%,#fff);border-left:4px solid var(--cor)}
@@ -61,7 +62,7 @@ figcaption{padding:7px 12px;background:color-mix(in srgb,var(--cor) 10%,#fff);bo
 @media print{body{background:none}.folha{max-width:none;margin:0;padding:0;box-shadow:none}.imprimir{display:none}.pagina{padding-top:0;border:0}}`;
 
 export function documentHTML({ preview = false, title, contest, modalidade, dezenas, cota, valor, sorteio, encerrado, term, people, unsigned = [], pending = [], result, seed, settlement,
-  organizer, termHash, hash }) {
+  organizer, pix, termHash, hash }) {
   const { nome: loteria, max } = MODALIDADES[modalidade];
   const { cor, colunas } = VISUAL[modalidade];
   const confirmados = people.filter((p) => p.pago);
@@ -114,6 +115,10 @@ ${settlement?.cada ? `<p class="nota">${settlement.falta ? `Faltaram ${reais(set
 ${pendentes.length ? `<p><strong>Assinaram sem Pix confirmado e não participam:</strong> ${pendentes.map((p) => esc(p.name)).join(', ')}.</p>` : ''}
 ${pending.length ? `<p class="nota"><strong>Comprovantes esperando sua aprovação, ainda fora do documento:</strong> ${pending.map(esc).join(', ')}.</p>` : ''}
 ${unsigned.length ? `<p class="nota"><strong>${preview ? 'Pagaram, mas ainda não assinaram o termo, e por isso não entram' : 'Pagaram, mas não assinaram o termo, e por isso não participam'}:</strong> ${unsigned.map((p) => esc(p.name)).join(', ')}.</p>` : ''}</section>
+${pix ? `<section class="bloco pix"><h2>Pagamento das cotas</h2>
+<p>As cotas, de R$ ${esc(cota)} cada, foram pagas por Pix para a chave abaixo, indicada pelo organizador, ${esc(organizer)}. Foi o organizador quem conferiu e confirmou cada pagamento.</p>
+<dl class="dados"><div><dt>Chave Pix${pix.tipo ? ` (${esc(pix.tipo)})` : ''}</dt><dd>${esc(pix.chave)}</dd></div><div><dt>Titular da conta</dt><dd>${esc(pix.nome || 'Não informado')}</dd></div><div><dt>Banco</dt><dd>${esc(pix.banco || 'Não informado')}</dd></div></dl></section>`
+    : preview ? '<p class="nota bloco">Sem chave Pix cadastrada, o documento não mostra para onde as cotas foram pagas. Dá para informar em Ajustes, antes de encerrar.</p>' : ''}
 ${votos ? `<section class="bloco"><h2>Votos por dezena</h2><dl class="votos">${votos}</dl>${escolhidos.length ? '<p><small>Em cinza, as que ficaram de fora da aposta.</small></p>' : ''}</section>` : ''}
 <section class="bloco"><h2>Termo</h2><ol class="termo">${term.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
 <p><small>SHA-256 do termo: <code>${termHash}</code>${preview ? '' : `<br>SHA-256 dos registros: <code>${hash}</code>`}</small></p></section>

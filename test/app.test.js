@@ -88,6 +88,13 @@ test('Pix do bolão: só para quem participa, e mudar não invalida assinatura',
   const visto = (await call(`/api/boloes/${id}`, null, ana)).json;
   assert.deepEqual(visto.pix, { chave: '+5561999991234', tipo: 'Celular', nome: 'Fulano de Tal', banco: 'Banco X' });
   assert.ok(visto.minha);
+  // o documento diz para onde as cotas foram pagas, com os dados escapados
+  const doc = async () => (await call(`/boloes/${id}/documento`, null, admin)).text;
+  assert.match(await doc(), /Pagamento das cotas[^]*\+5561999991234[^]*Fulano de Tal[^]*Banco X/);
+  await call(adm, { ...bolao, ...pix, pixBanco: '<b>X' }, admin);
+  assert.ok(!(await doc()).includes('<b>X'));
+  await call(adm, bolao, admin);
+  assert.ok(!(await doc()).includes('Pagamento das cotas'));
   assert.equal((await call(`/api/boloes/${id}`, null, await login('beto@ex.com'))).status, 404);
 });
 
