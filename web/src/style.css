@@ -33,7 +33,7 @@ textarea{resize:vertical}input[type=checkbox]{width:18px;height:18px;accent-colo
 .menu-itens a:hover{background:var(--mata2)}.menu-itens a[aria-current]{background:var(--ouro);color:var(--mata);font-weight:700}
 .conta{margin-top:auto;display:grid;gap:8px;padding:0 6px;font-size:.85rem;color:#d7e6de;overflow-wrap:anywhere}
 .conta button{background:none;border-color:#4d7a69;color:#fff}.conta button:hover:not(:disabled){border-color:#fff}
-#tela{padding:20px clamp(16px,2.6vw,36px) 48px;max-width:1080px;width:100%;outline:0;box-shadow:none}
+#tela{padding:20px clamp(16px,2.6vw,36px) 48px;max-width:1080px;width:100%;justify-self:center;outline:0;box-shadow:none}
 .topo{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-bottom:16px}
 .acoes{display:flex;flex-wrap:wrap;gap:10px}.fim{justify-content:end}.centro{justify-content:center}.entre{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;min-height:28px}.entre h2{white-space:nowrap}.entre:has(>p){flex-wrap:wrap}.entre .texto{min-height:28px;margin-left:auto}
 .pilha{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
