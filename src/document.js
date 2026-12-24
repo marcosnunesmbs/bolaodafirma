@@ -93,6 +93,7 @@ ${receipt ? `<tr><th>Comprovante do Pix</th><td>${receipt.own ? `Enviado pelo pa
     const fora = nums.filter((n) => !escolhidos.includes(n));
     return `<div><dt>${v} ${v === 1 ? 'voto' : 'votos'}</dt><dd>${[dentro.length && bolas(dentro), fora.length && bolas(fora, escolhidos.length ? 'fora' : '')].filter(Boolean).join(' ')}</dd></div>`;
   }).join('');
+  // a indicação da conta no item 2 (o do Pix) fica fora de termOf(): dentro dele, mudaria o hash e invalidaria as assinaturas
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${preview ? 'Prévia: ' : ''}${esc(title)}</title>
 <style>:root{--cor:${cor};--colunas:${colunas}}${CSS}</style></head><body>
 ${preview ? `<div class="marca" aria-hidden="true">PRÉVIA</div>
@@ -120,8 +121,8 @@ ${pix ? `<section class="bloco pix"><h2>Pagamento das cotas</h2>
 <dl class="dados"><div><dt>Chave Pix${pix.tipo ? ` (${esc(pix.tipo)})` : ''}</dt><dd>${esc(pix.chave)}</dd></div><div><dt>Titular da conta</dt><dd>${esc(pix.nome || 'Não informado')}</dd></div><div><dt>Banco</dt><dd>${esc(pix.banco || 'Não informado')}</dd></div></dl></section>`
     : preview ? '<p class="nota bloco">Sem chave Pix cadastrada, o documento não mostra para onde as cotas foram pagas. Dá para informar em Ajustes, antes de encerrar.</p>' : ''}
 ${votos ? `<section class="bloco"><h2>Votos por dezena</h2><dl class="votos">${votos}</dl>${escolhidos.length ? '<p><small>Em cinza, as que ficaram de fora da aposta.</small></p>' : ''}</section>` : ''}
-<section class="bloco"><h2>Termo</h2><ol class="termo">${term.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
-<p><small>SHA-256 do termo: <code>${termHash}</code>${preview ? '' : `<br>SHA-256 dos registros: <code>${hash}</code>`}</small></p></section>
+<section class="bloco"><h2>Termo</h2><ol class="termo">${term.map((t, i) => `<li>${esc(t)}${pix && i === 1 ? ' <span class="suave">(conta indicada acima)</span>' : ''}</li>`).join('')}</ol>
+<p><small>${pix ? 'O trecho em cinza no item 2 é uma indicação deste documento e não faz parte do texto assinado.<br>' : ''}SHA-256 do termo: <code>${termHash}</code>${preview ? '' : `<br>SHA-256 dos registros: <code>${hash}</code>`}</small></p></section>
 <section class="bloco pagina"><h2>Registro das assinaturas</h2>
 <p>Cada pessoa entrou com um código enviado ao próprio e-mail, leu o termo e assinou. Na hora, o site gravou um código que junta o nome, as dezenas e o termo assinado. Se algum deles mudasse depois, o código seria outro.</p>
 <p>Para conferir por conta própria, cole o "texto que gera o código" em qualquer calculadora de SHA-256: o resultado tem de ser igual ao código da assinatura. A última parte do texto é o SHA-256 do termo, igual para todos.</p>
