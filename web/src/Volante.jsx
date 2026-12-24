@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, copiarTexto, dataBR, dz, useAcao, useApp } from './api.js';
 import { alternar, mesmasDezenas, novoVoto, rotuloSurpresinha, surpresinha } from './voto.js';
 import { Campo, Icone, Janela, Selo, Trevo } from './ui.jsx';
+import { MeuComprovante } from './Comprovantes.jsx';
 
 // números por linha, como no bilhete de papel
 const COLUNAS = { 25: 5, 50: 10, 60: 10, 80: 10 };
@@ -62,22 +63,32 @@ export function Volante({ loteria, concurso, max, qtd, nums, auto = [], fracas =
   );
 }
 
-/** Dados para pagar a cota. Some quando o organizador confirma o Pix. */
-function Pagamento({ b }) {
+/** Dados para pagar a cota e enviar o comprovante. Some quando o organizador confirma o Pix. */
+function Pagamento({ b, recarregar }) {
   const { avisar } = useApp();
+  const situacao = b.comprovante?.situacao;
   const copiar = async () => {
     if (await copiarTexto(b.pix.chave)) avisar('Chave Pix copiada.');
     else avisar('Não deu para copiar. Selecione a chave e copie.', { erro: true });
   };
+  if (situacao === 'pendente') return (
+    <section className="painel pagamento">
+      <div className="entre"><h2>Comprovante enviado</h2><Selo tipo="falta">Aguardando aprovação</Selo></div>
+      <p className="suave">{b.organizador} ainda vai conferir. {b.minha ? 'Seu voto só conta depois da aprovação.' : 'Enquanto isso, vote e assine o termo.'}</p>
+      <div><MeuComprovante b={b} recarregar={recarregar} principal /></div>
+    </section>
+  );
   return (
     <section className="painel pagamento">
       <div className="entre"><h2>Pague sua cota</h2><Selo tipo="falta">Pix não confirmado</Selo></div>
+      {situacao === 'recusado' && <p className="nota">Seu comprovante não foi aceito. Envie outro ou fale com {b.organizador}.</p>}
       {b.pix ? <>
         <div className="chave-pix"><div className="valor"><span>Valor</span><strong>R$ {b.cota}</strong></div><div><span>Chave Pix{b.pix.tipo && ` (${b.pix.tipo})`}</span><strong className="copiavel">{b.pix.chave}</strong></div>
-          <div><span>Quem recebe</span><strong>{b.pix.nome}, {b.pix.banco}</strong></div>
-          <button type="button" className="primario" onClick={copiar}>Copiar chave</button></div>
-        <p className="suave">Confira o nome e o banco antes de confirmar. Depois, envie o comprovante para {b.organizador} até {dataBR(b.prazo)}.</p>
+          <div><span>Quem recebe</span><strong>{b.pix.nome}, {b.pix.banco}</strong></div></div>
+        <p className="suave">Confira o nome e o banco antes de pagar. Depois, envie o comprovante aqui até {dataBR(b.prazo)}.</p>
       </> : <p>A cota é de R$ {b.cota}. A chave Pix ainda não foi cadastrada: combine o pagamento com {b.organizador} até {dataBR(b.prazo)}.</p>}
+      <div className="acoes">{b.pix && <button type="button" className="primario" onClick={copiar}>Copiar chave</button>}
+        <MeuComprovante b={b} recarregar={recarregar} principal /></div>
     </section>
   );
 }
@@ -129,7 +140,7 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
   });
 
   // quem já votou vê o pagamento primeiro; quem não votou, depois do volante
-  const pagamento = !b.pago && <Pagamento b={b} />;
+  const pagamento = !b.pago && <Pagamento b={b} recarregar={recarregar} />;
   return (<>
     {m && pagamento}
     {antes && (
@@ -157,6 +168,7 @@ export function MeuVoto({ b, rascunho, setRascunho, recarregar }) {
         {m ? <p className="suave pequeno">{mudou ? 'Salvar o novo voto assina o termo de novo.' : `Assinado em ${dataBR(m.em)}.`} Dá para mudar até {dataBR(b.prazo)}.{' '}
           <button type="button" className="link" disabled={faltam > 0} onClick={() => setAssinando(true)}>Ver termo</button></p>
           : <p className="suave pequeno">Depois você lê o termo e assina. Dá para mudar o voto até {dataBR(b.prazo)}.</p>}
+        {b.pago && <p className="suave pequeno">Pix confirmado. {b.comprovante?.situacao === 'pendente' ? 'Comprovante aguardando aprovação. ' : ''}<MeuComprovante b={b} recarregar={recarregar} /></p>}
       </section>
       {assinando && <Assinatura b={b} nums={voto.nums} ocupado={ocupado} assinar={assinar} aoFechar={() => setAssinando(false)} />}
     </div>

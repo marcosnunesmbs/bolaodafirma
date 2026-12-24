@@ -362,6 +362,65 @@ test('comprovante do Pix: opcional, cifrado, no documento e só para o organizad
   assert.equal(db.prepare('SELECT count(*) n FROM comprovantes').get().n, 0);
 });
 
+test('comprovante enviado pelo participante espera a aprovação do organizador', async (t) => {
+  const { call, login, assinar } = await subir(t);
+  const admin = await login('admin@ex.com');
+  await call('/api/admin/pessoas', { pessoas: [{ email: 'ana@ex.com' }, { email: 'beto@ex.com' }] }, admin);
+  const [ana, beto] = [await login('ana@ex.com'), await login('beto@ex.com')];
+  const { id } = (await call('/api/admin/boloes', { ...bolao, membros: ['ana@ex.com'] }, admin)).json;
+  const adm = `/api/admin/boloes/${id}`;
+  const png = (s) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from(s)]).toString('base64');
+  const enviar = (dados, quem = ana) => call(`/api/boloes/${id}/comprovante`, { dados, nome: 'pix.png', email: 'admin@ex.com' }, quem);
+  const ver = async (quem) => (await call(`/api/boloes/${id}`, null, quem)).json;
+  const daAna = async () => (await ver(admin)).lista.find((p) => p.email === 'ana@ex.com');
+  const avaliar = (cid, aprovar, quem = admin) => call(`${adm}/comprovante/avaliar`, { id: cid, aprovar }, quem);
+  await assinar(id, { nome: 'Ana da Silva', cpf: '529.982.247-25', dezenas: dez, aceito: true }, ana);
+
+  assert.equal((await enviar(png('a'), beto)).status, 404); // fora do bolão
+  assert.equal((await enviar(png('a'), admin)).status, 403); // organiza, mas não participa
+  assert.equal((await enviar(png('a'))).status, 200);
+  let p = await daAna();
+  assert.deepEqual([p.pago, p.comprovante.situacao, (await ver(admin)).paraAprovar, (await ver(ana)).emAnalise, (await ver(ana)).paraAprovar], [false, 'pendente', 1, true, undefined]);
+  assert.match((await call(`/boloes/${id}/documento`, null, admin)).text, /esperando sua aprovação[^<]*<\/strong> ana@ex\.com/);
+
+  // trocou depois que o organizador abriu: a aprovação do antigo não vale
+  await enviar(png('b'));
+  assert.equal((await avaliar(p.comprovante.id, true)).status, 409);
+  p = await daAna();
+  assert.equal((await avaliar(p.comprovante.id, true, ana)).status, 403);
+  assert.equal((await avaliar(p.comprovante.id, false)).status, 200);
+  assert.equal((await daAna()).comprovante, undefined);
+  assert.equal((await ver(ana)).comprovante.situacao, 'recusado');
+  assert.equal((await call(`/boloes/${id}/comprovantes/${p.comprovante.id}`, null, admin)).status, 404);
+
+  await enviar(png('c'));
+  p = await daAna();
+  assert.equal((await avaliar(p.comprovante.id, true)).status, 200);
+  p = await daAna();
+  assert.deepEqual([p.pago, p.comprovante.situacao], [true, 'aprovado']);
+  assert.equal((await enviar(png('d'))).status, 409); // aprovado não troca nem remove
+  assert.equal((await enviar('')).status, 409);
+  await call(`${adm}/pix`, { email: 'ana@ex.com', pago: false }, admin);
+  assert.equal((await daAna()).comprovante.situacao, 'pendente');
+
+  // pago sem comprovante: a pessoa pode enviar, mas ele só entra no documento se for aprovado
+  await enviar('');
+  await call(`${adm}/pix`, { email: 'ana@ex.com', pago: true }, admin);
+  await enviar(png('e'));
+  const imagens = async () => (await call(`/boloes/${id}/documento`, null, admin)).text.split('<img').length - 1;
+  assert.equal(await imagens(), 0);
+  await avaliar((await daAna()).comprovante.id, true);
+  assert.equal(await imagens(), 1);
+
+  // o que o organizador anexou já vale, e a pessoa não mexe
+  await call(`${adm}/comprovante`, { email: 'ana@ex.com', dados: png('f') }, admin);
+  assert.equal((await ver(ana)).comprovante.situacao, 'aprovado');
+  assert.equal((await enviar(png('g'))).status, 409);
+  await call(`${adm}/encerrar`, {}, admin);
+  assert.equal((await enviar(png('h'))).status, 409);
+  assert.match((await call(`/boloes/${id}/documento`, null, ana)).text, /Anexado pelo organizador/);
+});
+
 test('sobra: cada confirmado vê quanto recebe de volta', async (t) => {
   const { call, login, assinar } = await subir(t);
   const admin = await login('admin@ex.com');

@@ -4,7 +4,7 @@ import { Barra, Bolas, Campo, Carregando, Icone, Janela, Selo, Trevo, useRestant
 import { centavos, pessoasDaCota, reais } from './cota.js';
 import { MeuVoto, Volante } from './Volante.jsx';
 import { FormBolao } from './FormBolao.jsx';
-import { TIPOS, lerComprovante } from './comprovante.js';
+import { ComprovanteDaPessoa } from './Comprovantes.jsx';
 
 export default function Bolao({ id, aba }) {
   const { eu, recarregarEu } = useApp();
@@ -22,7 +22,7 @@ export default function Bolao({ id, aba }) {
     b.resultado && ['resultado', 'Resultado', Resultado],
     !b.arquivado && (b.participo || !b.encerrado) && ['voto', b.participo ? 'Meu voto' : 'Termo', MeuVoto],
     ['votos', 'Mais votados', MaisVotados],
-    eu.admin && ['participantes', 'Participantes e Pix', Membros],
+    eu.admin && ['participantes', `Participantes e Pix${b.paraAprovar && !b.encerrado ? ` (${b.paraAprovar})` : ''}`, Membros],
     eu.admin && ['ajustes', 'Ajustes', Ajustes],
   ].filter(Boolean);
   const [atual, , Aba] = abas.find((a) => a[0] === aba) || abas[0];
@@ -185,54 +185,10 @@ function Reassinar({ b }) {
   );
 }
 
-/** Anexar, ver, trocar ou remover o comprovante do Pix de uma pessoa. */
-function Comprovante({ b, p, travado, recarregar }) {
-  const { avisar, confirmar } = useApp();
-  const [ocupado, executar] = useAcao();
-  const [aberto, setAberto] = useState(false);
-  const arquivo = useRef();
-  const c = p.comprovante;
-  const quem = p.nome || p.email;
-  if (!c && (travado || !p.pago)) return null;
-  const rota = `/api/admin/boloes/${b.id}/comprovante`;
-  const anexar = (e) => {
-    const escolhido = e.target.files[0];
-    e.target.value = ''; // permite escolher o mesmo arquivo de novo
-    if (escolhido) executar(async () => {
-      await api(rota, { email: p.email, ...await lerComprovante(escolhido) });
-      await recarregar();
-      avisar('Comprovante anexado.');
-    });
-  };
-  const remover = async () => {
-    setAberto(false);
-    if (!await confirmar({ titulo: `Remover o comprovante de ${quem}?`, texto: 'O arquivo é apagado. O Pix continua confirmado.', acao: 'Remover', perigo: true })) return;
-    executar(async () => { await api(rota, { email: p.email }); await recarregar(); });
-  };
-  const url = c && `/boloes/${b.id}/comprovantes/${c.id}`;
-  return (
-    <>
-      <input ref={arquivo} type="file" hidden accept={TIPOS.join()} aria-label={`Arquivo do comprovante de ${quem}`} onChange={anexar} />
-      <button type="button" className="texto comprovante" disabled={ocupado} aria-label={`${c ? 'Ver' : 'Anexar'} comprovante de ${quem}`}
-        onClick={() => (c ? setAberto(true) : arquivo.current.click())}>{ocupado ? 'Enviando' : c ? 'Ver comprovante' : 'Anexar comprovante'}</button>
-      {aberto && c && (
-        <Janela titulo={`Comprovante de ${quem}`} aoFechar={() => setAberto(false)}>
-          <p className="suave">{c.nome}, anexado em {dataBR(c.em)}</p>
-          {Array.from({ length: c.paginas }, (_, i) => <img key={i} className="imagem-comprovante" src={`${url}/${i}`} alt={`Página ${i + 1} do comprovante`} />)}
-          <div className="acoes fim">
-            {!travado && <button type="button" className="perigo" disabled={ocupado} onClick={remover}>Remover</button>}
-            {!travado && p.pago && <button type="button" disabled={ocupado} onClick={() => arquivo.current.click()}>Trocar</button>}
-            <a className="botao primario" href={url} target="_blank" rel="noopener">Abrir arquivo</a>
-          </div>
-        </Janela>
-      )}
-    </>
-  );
-}
-
 function Membros({ b, recarregar }) {
   const { confirmar } = useApp();
   const [ocupado, executar] = useAcao();
+  const [vendo, setVendo] = useState(null); // e-mail de quem está com o comprovante aberto
   const travado = b.encerrado || b.arquivado;
   const enviar = (rota, corpo) => executar(async () => { await api(`/api/admin/boloes/${b.id}/${rota}`, corpo); await recarregar(); });
   const tirar = async (p) => {
@@ -253,14 +209,16 @@ function Membros({ b, recarregar }) {
           <p className="suave">{plural(dentro.filter((p) => p.pago).length, 'pagou', 'pagaram')}: <strong>{reais(recebido)}</strong> de {reais(b.valor)}</p></div>
         <Barra parte={Math.min(recebido, b.valor)} total={b.valor} />
         <Acerto b={b} />
+        {!travado && b.paraAprovar > 0 && <p className="nota">{plural(b.paraAprovar, 'comprovante espera', 'comprovantes esperam')} sua aprovação. O voto só conta depois dela.</p>}
         {!travado && divisao !== dentro.length && <p className="nota">A cota foi calculada para {plural(divisao, 'pessoa', 'pessoas')}, mas há {dentro.length} no bolão. <a href={`#/bolao/${b.id}/ajustes`}>Mudar em Ajustes</a></p>}
         <ul className="lista">{dentro.map((p) => (
           <li key={p.email}><Pessoa p={p} />
             {p.dezenas.length > 0 && <div className="escolhas" role="group" aria-label={`Dezenas de ${p.nome || p.email}`}><Bolas nums={p.dezenas} /></div>}
             {p.assinou ? <Selo tipo="ok">Votou</Selo> : p.reassinar && !b.encerrado ? <Selo tipo="falta">Falta assinar de novo</Selo> : <Selo tipo="falta">{b.encerrado ? 'Não votou' : 'Falta votar'}</Selo>}
             <label className="chave"><input type="checkbox" role="switch" checked={p.pago} disabled={travado || ocupado}
-              aria-label={`Pix de ${p.nome || p.email} confirmado`} onChange={(e) => enviar('pix', { email: p.email, pago: e.target.checked })} />Pix</label>
-            <Comprovante b={b} p={p} travado={travado} recarregar={recarregar} />
+              aria-label={`Pix de ${p.nome || p.email} confirmado`} onChange={(e) => (e.target.checked && p.comprovante?.situacao === 'pendente' ? setVendo(p.email)
+                : enviar('pix', { email: p.email, pago: e.target.checked }))} />Pix</label>
+            <ComprovanteDaPessoa b={b} p={p} travado={travado} recarregar={recarregar} aberto={vendo === p.email} abrir={(sim) => setVendo(sim ? p.email : null)} />
             {!travado && <button type="button" className="texto" disabled={ocupado} aria-label={`Tirar ${p.nome || p.email} do bolão`}
               onClick={() => tirar(p)}>Tirar</button>}
           </li>
@@ -360,7 +318,8 @@ function Ajustes({ b, recarregar }) {
   const encerrar = async () => {
     const semValer = b.lista.filter((p) => p.participa && p.reassinar).length;
     if (!await confirmar({ titulo: 'Encerrar a votação agora?', texto: `Votos e pagamentos ficam travados e não dá para reabrir.${b.versao >= 3 ? ' O horário deste instante decide um eventual empate.' : ''}${
-      semValer ? ` Atenção: ${plural(semValer, 'pessoa ainda não assinou', 'pessoas ainda não assinaram')} o termo novo, e esses votos não vão contar.` : ''}`, acao: 'Encerrar votação', perigo: true })) return;
+      semValer ? ` Atenção: ${plural(semValer, 'pessoa ainda não assinou', 'pessoas ainda não assinaram')} o termo novo, e esses votos não vão contar.` : ''}${
+      b.paraAprovar ? ` Atenção: ${plural(b.paraAprovar, 'comprovante ainda espera', 'comprovantes ainda esperam')} sua aprovação.` : ''}`, acao: 'Encerrar votação', perigo: true })) return;
     executar(async () => { await api(`${url}/encerrar`, {}); await recarregar(); irPara(`bolao/${b.id}/resultado`); });
   };
   return (

@@ -58,6 +58,10 @@ export function openDB(now) {
   // comprovantes de Pix, cifrados: `dados` é o arquivo enviado e `imagens`, as páginas de um PDF desenhadas em JPEG
   db.exec(`CREATE TABLE IF NOT EXISTS comprovantes(id INTEGER PRIMARY KEY AUTOINCREMENT, bolao INTEGER, email TEXT, nome TEXT, tipo TEXT,
     hash TEXT, em TEXT, paginas INTEGER, dados BLOB, imagens BLOB, UNIQUE(bolao, email))`);
+  // enviado_por: a própria pessoa, ou NULL quando foi o organizador. situacao: pendente, aprovado ou recusado (sem o arquivo)
+  if (!db.prepare('PRAGMA table_info(comprovantes)').all().some((c) => c.name === 'situacao'))
+    db.exec(`BEGIN; ALTER TABLE comprovantes ADD COLUMN enviado_por TEXT;
+      ALTER TABLE comprovantes ADD COLUMN situacao TEXT NOT NULL DEFAULT 'aprovado'; COMMIT;`);
   db.prepare("INSERT OR IGNORE INTO pessoas VALUES(?,'',?)").run(config.admin, now().toISOString());
   return db;
 }

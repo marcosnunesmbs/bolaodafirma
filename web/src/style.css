@@ -124,7 +124,7 @@ background:radial-gradient(circle at 34% 26%,color-mix(in srgb,var(--cor) 62%,#f
 .loterias label:has(:focus-visible){outline:3px solid var(--ouro);outline-offset:2px}
 .pagamento{border-color:#e0ae1c}.pagamento .entre{flex-wrap:wrap}
 .pagamento>p{max-width:70ch}.chave-pix{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
-.chave-pix>div{min-width:0}.chave-pix span{display:block;font-size:.84rem;color:var(--suave)}.chave-pix strong{overflow-wrap:anywhere}.chave-pix button{margin-left:auto}.copiavel{user-select:all}
+.chave-pix>div{min-width:0}.chave-pix span{display:block;font-size:.84rem;color:var(--suave)}.chave-pix strong{overflow-wrap:anywhere}.comprovante.conferir{color:#7a5900}.copiavel{user-select:all}
 .conta-cota{padding:8px 12px;border-radius:9px;background:#eef3f0}.conta-cota strong{white-space:nowrap}
 .alternador{display:inline-flex;padding:3px;border-radius:10px;background:#e2eae5}.alternador button{min-height:calc(var(--alvo) - 6px);border:0;background:none;padding:0 16px}.alternador [aria-pressed=true]{background:#fff;box-shadow:0 1px 3px #0003}
 
@@ -155,7 +155,7 @@ background:radial-gradient(circle at 34% 26%,color-mix(in srgb,var(--cor) 62%,#f
 #tela{padding:8px 10px calc(var(--rodape) + 16px)}.pilha{gap:8px}.painel{padding:11px 12px}.painel>*+*{margin-top:9px}.linha>*+*{margin-top:0}.dobra{padding:0 12px}.dobra[open]{padding-bottom:12px}.dobra>summary{min-height:40px}.topo{margin-bottom:10px}.campos{gap:9px 12px}.juntos{gap:0 12px}.cartoes{gap:10px}.bolao header{padding:9px 14px}.bolao .corpo{padding:11px 14px;gap:7px}.topo .botao{display:none}
 .capa{padding:9px 12px;gap:3px;grid-template-columns:minmax(0,1fr)}.capa>.trevo{width:110px}.voltar{min-height:32px;margin:-6px 0 0 -4px}.capa dl{gap:0 14px}
 .sorteio{display:flex;flex-wrap:wrap;gap:0 10px}.relogio{gap:5px}.relogio div{gap:2px;padding:0;background:none;color:inherit}.relogio strong{font-size:inherit}.relogio span{color:inherit}
-.chave-pix button{width:100%}.pilha:has(.voto-acoes)>.pagamento:last-child{margin-bottom:54px}.pilha:has(.voto-acoes)>.votacao:not(:last-child){padding-bottom:0}
+.pagamento .acoes{flex-wrap:nowrap}.pagamento .acoes button{flex:1;padding:0 8px}.pilha:has(.voto-acoes)>.pagamento:last-child{margin-bottom:54px}.pilha:has(.voto-acoes)>.votacao:not(:last-child){padding-bottom:0}
 .escolhas{order:1;flex:1 1 240px}.escolhas .bolas{gap:3px}.escolhas .bola{width:24px;height:24px}.chave~.texto{order:2;margin-left:auto}.chave~.comprovante{margin:0 auto 0 0;padding:0}.lista>li:has(.comprovante) .escolhas{flex-basis:100%}
 .abas{margin:2px -10px 8px;padding:0 2px}.abas a{min-height:38px;padding:0 10px}.bolas{gap:4px}.bola{width:30px;height:30px}.lista>li{padding:5px 0;gap:2px 10px}.pessoa{flex-basis:90px}
 .papel{padding:12px 10px 9px}.papel header{padding:5px 10px}.papel header .trevo{width:25px}.papel header strong{font-size:1.3rem}.instrucao{margin:4px 0}.papel footer{margin-top:8px}.codigo-barras{height:13px}

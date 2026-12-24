@@ -89,9 +89,9 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  // o comprovante é grande: a rota dele lê o corpo só depois de conferir que é o organizador
+  // o comprovante é grande: a rota dele lê o corpo só depois de conferir quem envia
   const smallJson = express.json({ limit: '100kb' });
-  app.use((req, res, next) => (/^\/api\/admin\/boloes\/\d+\/comprovante\/?$/i.test(req.path) ? next() : smallJson(req, res, next)));
+  app.use((req, res, next) => (/^\/api\/(admin\/)?boloes\/\d+\/comprovante\/?$/i.test(req.path) ? next() : smallJson(req, res, next)));
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'no-store' });
@@ -167,7 +167,10 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       max: MODALIDADES[b.modalidade].max, dezenas: b.dezenas, cota: b.cota, valor: b.valor, cotistas: b.cotistas, prazo: b.prazo, sorteio: b.sorteio, encerrado: closed(b), arquivado: Boolean(b.arquivado_em),
       total: get('SELECT count(*) n FROM membros WHERE bolao=?', b.id).n, assinaram: sigs.length,
       participo: Boolean(m), pago: Boolean(m?.pago), assinei: sigs.some((s) => s.email === email),
-      reassinar: outdated(b).some((s) => s.email === email), versao: b.versao, termoAntigo: b.versao < VERSAO_TERMO,
+      reassinar: outdated(b).some((s) => s.email === email),
+      emAnalise: Boolean(get("SELECT 1 FROM comprovantes WHERE bolao=? AND email=? AND situacao='pendente'", b.id, email)),
+      paraAprovar: email === config.admin ? get("SELECT count(*) n FROM comprovantes WHERE bolao=? AND situacao='pendente'", b.id).n : undefined,
+      versao: b.versao, termoAntigo: b.versao < VERSAO_TERMO,
     };
   };
 
@@ -199,7 +202,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     const r = closed(b) ? currentResult(b) : null;
     const old = outdated(b);
     const before = old.find((s) => s.email === req.email);
-    const receipts = req.isAdmin ? all('SELECT id, email, nome, tipo, em, paginas FROM comprovantes WHERE bolao=?', b.id) : [];
+    const receipts = req.isAdmin ? all("SELECT id, email, nome, tipo, em, paginas, situacao FROM comprovantes WHERE bolao=? AND situacao<>'recusado'", b.id) : [];
     const oldNumbers = before && JSON.parse(before.numbers);
     res.json({
       ...summary(b, req.email), termo: termOf(b), votos: ranking(b), acerto: settlement(b),
@@ -209,6 +212,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
         dezenas: validNumbers(oldNumbers, b.dezenas, MODALIDADES[b.modalidade].max) ? oldNumbers : [] } : null,
       resultado: r && { escolhidos: r.escolhidos, empate: r.empate, semente: b.semente },
       organizador: b.organizador,
+      comprovante: get('SELECT id, nome, em, paginas, situacao FROM comprovantes WHERE bolao=? AND email=?', b.id, req.email) || null,
       pix: b.pix_chave ? { chave: b.pix_chave, tipo: chavePix(b.pix_chave)?.tipo, nome: b.pix_nome, banco: b.pix_banco } : null,
       fonte: req.isAdmin ? b.fonte : undefined,
       lista: req.isAdmin ? all(`SELECT p.email, p.nome, m.email IS NOT NULL participa, m.pago FROM pessoas p
@@ -423,24 +427,19 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     const pago = req.body?.pago === true;
     if (!run('UPDATE membros SET pago=? WHERE bolao=? AND email=?', pago ? 1 : 0, id, email).changes)
       return res.status(400).json({ erro: 'Esta pessoa não está no bolão.' });
+    // desfazer o Pix também desfaz a aprovação do comprovante que a pessoa enviou
+    if (!pago) run("UPDATE comprovantes SET situacao='pendente' WHERE bolao=? AND email=? AND situacao='aprovado' AND enviado_por IS NOT NULL", id, email);
     log(req.email, 'pix', `bolao=${id} ${email}=${pago}`);
     res.json({ ok: true });
   });
 
   // comprovante do Pix, opcional: { email, nome, dados, paginas } em base64. PDF vem com as páginas já desenhadas em JPEG
-  // pelo navegador, para aparecerem no documento. Sem `dados`, remove.
+  // pelo navegador, para aparecerem no documento. O do organizador já vale; o da própria pessoa espera a aprovação dele.
   const RECEIPT_MAX = 5 * 1024 * 1024;
+  const receiptJson = express.json({ limit: '16mb' });
   const fromBase64 = (v) => Buffer.from(typeof v === 'string' ? v : '', 'base64');
-  app.post('/api/admin/boloes/:id/comprovante', admin, loadPool, openOnly, express.json({ limit: '16mb' }), (req, res) => {
+  const saveReceipt = (req, res, email, sender) => {
     const id = req.bolao.id;
-    const email = String(req.body?.email || '');
-    if (!req.body?.dados) {
-      run('DELETE FROM comprovantes WHERE bolao=? AND email=?', id, email);
-      log(req.email, 'removeu comprovante', `bolao=${id} ${email}`);
-      return res.json({ ok: true });
-    }
-    if (!get('SELECT 1 FROM membros WHERE bolao=? AND email=? AND pago=1', id, email))
-      return res.status(409).json({ erro: 'Confirme o Pix desta pessoa antes de anexar o comprovante.' });
     const file = fromBase64(req.body.dados);
     const type = tipoArquivo(file);
     if (!type) return res.status(400).json({ erro: 'Envie uma imagem (PNG, JPG ou WebP) ou um PDF.' });
@@ -450,16 +449,60 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     if (file.length > RECEIPT_MAX || pages.reduce((n, p) => n + p.length, 0) > RECEIPT_MAX)
       return res.status(413).json({ erro: 'O arquivo passa de 5 MB. Envie uma foto da tela.' });
     const hash = sha256(file);
-    run('INSERT OR REPLACE INTO comprovantes(bolao,email,nome,tipo,hash,em,paginas,dados,imagens) VALUES(?,?,?,?,?,?,?,?,?)', id, email,
+    // trocar gera um id novo: assim o organizador nunca aprova um arquivo diferente do que viu
+    run('INSERT OR REPLACE INTO comprovantes(bolao,email,nome,tipo,hash,em,paginas,dados,imagens,enviado_por,situacao) VALUES(?,?,?,?,?,?,?,?,?,?,?)', id, email,
       text(req.body.nome).slice(0, 120) || 'comprovante', type, hash, now().toISOString(), pages.length || 1, seal(file),
-      pages.length ? seal(Buffer.from(JSON.stringify(pages.map((p) => p.toString('base64'))))) : null);
-    log(req.email, 'comprovante', `bolao=${id} ${email} ${hash}`);
+      pages.length ? seal(Buffer.from(JSON.stringify(pages.map((p) => p.toString('base64'))))) : null, sender, sender ? 'pendente' : 'aprovado');
+    log(req.email, sender ? 'enviou comprovante' : 'comprovante', `bolao=${id} ${email} ${hash}`);
+    res.json({ ok: true });
+  };
+
+  // sem `dados`, remove
+  app.post('/api/admin/boloes/:id/comprovante', admin, loadPool, openOnly, receiptJson, (req, res) => {
+    const id = req.bolao.id;
+    const email = String(req.body?.email || '');
+    if (!req.body?.dados) {
+      run('DELETE FROM comprovantes WHERE bolao=? AND email=?', id, email);
+      log(req.email, 'removeu comprovante', `bolao=${id} ${email}`);
+      return res.json({ ok: true });
+    }
+    if (!get('SELECT 1 FROM membros WHERE bolao=? AND email=? AND pago=1', id, email))
+      return res.status(409).json({ erro: 'Confirme o Pix desta pessoa antes de anexar o comprovante.' });
+    saveReceipt(req, res, email, null);
+  });
+
+  // a própria pessoa envia, troca ou remove o seu, enquanto não houver um aprovado
+  app.post('/api/boloes/:id/comprovante', auth, loadPool, openOnly, (req, res, next) =>
+    (get('SELECT 1 FROM membros WHERE bolao=? AND email=?', req.bolao.id, req.email) ? next()
+      : res.status(403).json({ erro: 'Você não está na lista deste bolão.' })), receiptJson, (req, res) => {
+    const id = req.bolao.id;
+    if (get("SELECT 1 FROM comprovantes WHERE bolao=? AND email=? AND situacao='aprovado'", id, req.email))
+      return res.status(409).json({ erro: 'Seu comprovante já está com o organizador. Para trocar, fale com ele.' });
+    if (req.body?.dados) return saveReceipt(req, res, req.email, req.email);
+    run('DELETE FROM comprovantes WHERE bolao=? AND email=?', id, req.email);
+    log(req.email, 'removeu comprovante', `bolao=${id} ${req.email}`);
+    res.json({ ok: true });
+  });
+
+  // aprovar vale como confirmar o Pix; recusar apaga o arquivo e deixa só o aviso para a pessoa
+  app.post('/api/admin/boloes/:id/comprovante/avaliar', admin, loadPool, openOnly, (req, res) => {
+    const id = req.bolao.id;
+    const c = get("SELECT id, email, hash FROM comprovantes WHERE id=? AND bolao=? AND situacao='pendente'", Number(req.body?.id) || 0, id);
+    if (!c) return res.status(409).json({ erro: 'Este comprovante foi trocado ou removido. Confira de novo.' });
+    const ok = req.body.aprovar === true;
+    transaction(() => {
+      if (ok) {
+        run("UPDATE comprovantes SET situacao='aprovado' WHERE id=?", c.id);
+        run('UPDATE membros SET pago=1 WHERE bolao=? AND email=?', id, c.email);
+      } else run("UPDATE comprovantes SET situacao='recusado', dados=NULL, imagens=NULL WHERE id=?", c.id);
+      log(req.email, ok ? 'aprovou comprovante' : 'recusou comprovante', `bolao=${id} ${c.email} ${c.hash}`);
+    });
     res.json({ ok: true });
   });
 
   // arquivo original, ou a imagem de uma página. Só o organizador e a própria pessoa abrem.
   app.get('/boloes/:id/comprovantes/:receipt{/:page}', auth, loadPool, (req, res) => {
-    const c = get('SELECT * FROM comprovantes WHERE id=? AND bolao=?', Number(req.params.receipt) || 0, req.bolao.id);
+    const c = get("SELECT * FROM comprovantes WHERE id=? AND bolao=? AND situacao<>'recusado'", Number(req.params.receipt) || 0, req.bolao.id);
     const page = req.params.page === undefined ? null : Number(req.params.page);
     if (!c || !(req.isAdmin || c.email === req.email) || (page !== null && !(Number.isInteger(page) && page >= 0 && page < c.paginas)))
       return res.status(404).send('Comprovante não encontrado.');
@@ -500,9 +543,11 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     const preview = !closed(b);
     if (preview && !req.isAdmin) return res.status(409).send('O documento sai depois do encerramento da votação.');
     const sigs = signatures(b);
-    const receipts = all('SELECT id, email, hash, em, paginas FROM comprovantes WHERE bolao=? ORDER BY email', b.id);
+    const receipts = all("SELECT id, email, hash, em, paginas, enviado_por FROM comprovantes WHERE bolao=? AND situacao='aprovado' ORDER BY email", b.id);
+    const pending = preview ? all(`SELECT p.nome, p.email FROM comprovantes c JOIN pessoas p ON p.email=c.email
+      WHERE c.bolao=? AND c.situacao='pendente' ORDER BY p.email`, b.id).map((p) => p.nome || p.email) : [];
     // comprovante tem dados bancários: os outros participantes só sabem que existe
-    const receiptOf = (email) => receipts.filter((c) => c.email === email).map((c) => ({ hash: c.hash, at: c.em,
+    const receiptOf = (email) => receipts.filter((c) => c.email === email).map((c) => ({ hash: c.hash, at: c.em, own: Boolean(c.enviado_por),
       pages: req.isAdmin || email === req.email ? Array.from({ length: c.paginas }, (_, i) => `/boloes/${b.id}/comprovantes/${c.id}/${i}`) : [] }))[0];
     const unsigned = all('SELECT m.email, p.nome FROM membros m JOIN pessoas p ON p.email=m.email WHERE m.bolao=? AND m.pago=1 ORDER BY m.email', b.id)
       .filter((m) => !sigs.some((s) => s.email === m.email)).map((m) => ({ name: m.nome || m.email, receipt: receiptOf(m.email) }));
@@ -520,7 +565,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       // só entra quando existe, para não mudar o hash dos bolões sem comprovante
       ...(receipts.length && { comprovantes: receipts.map((c) => [c.email, c.hash]) }) }));
     res.send(documentHTML({ preview, title: b.nome, contest: b.concurso, modalidade: b.modalidade, dezenas: b.dezenas, cota: b.cota,
-      valor: b.valor, sorteio: b.sorteio, encerrado: b.encerrado_em && b.encerrado_em < b.prazo ? b.encerrado_em : b.prazo, term: termOf(b), people, unsigned, result: currentResult(b), seed: b.semente, settlement: settlement(b, preview),
+      valor: b.valor, sorteio: b.sorteio, encerrado: b.encerrado_em && b.encerrado_em < b.prazo ? b.encerrado_em : b.prazo, term: termOf(b), people, unsigned, pending, result: currentResult(b), seed: b.semente, settlement: settlement(b, preview),
       organizer: b.organizador, termHash: termHashOf(b), hash }));
   });
 
