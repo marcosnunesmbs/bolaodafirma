@@ -35,6 +35,7 @@ async function paginasDoPdf(arquivo) {
 
 /** Confere o arquivo e monta o que a API recebe. */
 export async function lerComprovante(arquivo) {
+  if (!arquivo.size) throw new Error('Este arquivo está vazio (0 byte). Baixe o comprovante de novo ou envie uma foto da tela.');
   if (!TIPOS.includes(arquivo.type)) throw new Error('Envie uma imagem (PNG, JPG ou WebP) ou um PDF.');
   if (arquivo.size > LIMITE) throw new Error('O arquivo passa de 5 MB. Envie uma foto da tela.');
   return { nome: arquivo.name, dados: await paraBase64(arquivo), paginas: arquivo.type === 'application/pdf' ? await paginasDoPdf(arquivo) : undefined };

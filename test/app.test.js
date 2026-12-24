@@ -330,6 +330,8 @@ test('comprovante do Pix: opcional, cifrado, no documento e só para o organizad
   assert.equal((await enviar({ dados: b64('89504e470d0a1a0a', 'x'.repeat(5 * 1024 * 1024)) })).status, 413);
   assert.equal((await enviar({ dados: 'A'.repeat(17 * 1024 * 1024) })).status, 413);
   assert.equal((await enviar({ dados: png })).status, 200);
+  for (const corpo of [{ dados: '' }, {}]) assert.equal((await enviar(corpo)).status, 400); // vazio é erro, não remoção
+  assert.equal(db.prepare('SELECT count(*) n FROM comprovantes').get().n, 1);
   assert.equal((await enviar({ dados: pdf, paginas: [jpg, jpg], nome: 'pix.pdf' })).status, 200); // troca
   const linhas = db.prepare('SELECT * FROM comprovantes').all();
   assert.equal(linhas.length, 1);
@@ -349,7 +351,7 @@ test('comprovante do Pix: opcional, cifrado, no documento e só para o organizad
   assert.match(previa, /ainda não assinaram o termo[^<]*<\/strong> beto@ex\.com/);
   assert.equal(previa.split('<img').length - 1, 3);
   await call(`${adm}/pix`, { email: 'beto@ex.com', pago: false }, admin);
-  await enviar({ email: 'beto@ex.com' });
+  assert.equal((await enviar({ email: 'beto@ex.com', remover: true })).status, 200);
 
   await call(`${adm}/encerrar`, {}, admin);
   assert.equal((await enviar({ dados: png })).status, 409);
@@ -404,7 +406,10 @@ test('comprovante enviado pelo participante espera a aprovação do organizador'
   assert.equal((await daAna()).comprovante.situacao, 'pendente');
 
   // pago sem comprovante: a pessoa pode enviar, mas ele só entra no documento se for aprovado
-  await enviar('');
+  assert.equal((await enviar('')).status, 400); // vazio é erro, não remoção
+  assert.equal((await daAna()).comprovante.situacao, 'pendente');
+  assert.equal((await call(`/api/boloes/${id}/comprovante`, { remover: true }, ana)).status, 200);
+  assert.equal((await daAna()).comprovante, undefined);
   await call(`${adm}/pix`, { email: 'ana@ex.com', pago: true }, admin);
   await enviar(png('e'));
   const imagens = async () => (await call(`/boloes/${id}/documento`, null, admin)).text.split('<img').length - 1;

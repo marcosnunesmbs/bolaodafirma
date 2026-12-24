@@ -440,7 +440,8 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
   const fromBase64 = (v) => Buffer.from(typeof v === 'string' ? v : '', 'base64');
   const saveReceipt = (req, res, email, sender) => {
     const id = req.bolao.id;
-    const file = fromBase64(req.body.dados);
+    const file = fromBase64(req.body?.dados);
+    if (!file.length) return res.status(400).json({ erro: 'O arquivo chegou vazio. Abra-o para conferir e envie de novo, ou mande uma foto da tela.' });
     const type = tipoArquivo(file);
     if (!type) return res.status(400).json({ erro: 'Envie uma imagem (PNG, JPG ou WebP) ou um PDF.' });
     const pages = type === 'application/pdf' ? (Array.isArray(req.body.paginas) ? req.body.paginas : []).map(fromBase64) : [];
@@ -457,11 +458,11 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     res.json({ ok: true });
   };
 
-  // sem `dados`, remove
+  // `remover: true` apaga; um arquivo vazio é erro, nunca remoção
   app.post('/api/admin/boloes/:id/comprovante', admin, loadPool, openOnly, receiptJson, (req, res) => {
     const id = req.bolao.id;
     const email = String(req.body?.email || '');
-    if (!req.body?.dados) {
+    if (req.body?.remover === true) {
       run('DELETE FROM comprovantes WHERE bolao=? AND email=?', id, email);
       log(req.email, 'removeu comprovante', `bolao=${id} ${email}`);
       return res.json({ ok: true });
@@ -478,7 +479,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     const id = req.bolao.id;
     if (get("SELECT 1 FROM comprovantes WHERE bolao=? AND email=? AND situacao='aprovado'", id, req.email))
       return res.status(409).json({ erro: 'Seu comprovante já está com o organizador. Para trocar, fale com ele.' });
-    if (req.body?.dados) return saveReceipt(req, res, req.email, req.email);
+    if (req.body?.remover !== true) return saveReceipt(req, res, req.email, req.email);
     run('DELETE FROM comprovantes WHERE bolao=? AND email=?', id, req.email);
     log(req.email, 'removeu comprovante', `bolao=${id} ${req.email}`);
     res.json({ ok: true });

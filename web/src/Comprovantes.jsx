@@ -42,7 +42,7 @@ export function ComprovanteDaPessoa({ b, p, travado, recarregar, aberto, abrir }
   const remover = async () => {
     abrir(false);
     if (!await confirmar({ titulo: `Remover o comprovante de ${quem}?`, texto: 'O arquivo é apagado. O Pix continua como está.', acao: 'Remover', perigo: true })) return;
-    executar(async () => { await api(rota, { email: p.email }); await recarregar(); });
+    executar(async () => { await api(rota, { email: p.email, remover: true }); await recarregar(); });
   };
   const avaliar = async (aprovar) => {
     abrir(false);
