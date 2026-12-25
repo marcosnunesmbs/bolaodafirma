@@ -110,7 +110,7 @@ export function ComprovanteDaAposta({ b, recarregar }) {
     <section className="painel">
       <h2>Comprovante da aposta</h2>
       <p className="suave">{c ? `Anexado pelo organizador em ${dataBR(c.em)}.`
-        : edita ? 'Depois de registrar a aposta, anexe a foto ou o PDF do comprovante. Todos os participantes do bolão vão poder abrir.'
+        : edita ? 'Depois de registrar a aposta, anexe a foto ou o PDF do comprovante. Todos os participantes do bolão vão poder abrir, e ele entra no documento final.'
           : 'O organizador ainda não anexou. Quando anexar, ele aparece aqui.'}</p>
       {(c || edita) && <div><button type="button" className={c ? '' : 'primario'} disabled={ocupado} onClick={() => (c ? setAberto(true) : escolher())}>
         {ocupado ? 'Enviando' : c ? 'Abrir comprovante da aposta' : 'Anexar comprovante da aposta'}</button></div>}

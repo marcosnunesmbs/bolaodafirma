@@ -602,6 +602,9 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
         receipt: s.pago ? receiptOf(s.email) : undefined,
         cpf: mine ? cpf : `***.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-**` };
     });
+    const bet = get('SELECT id, hash, em, paginas FROM bilhetes WHERE bolao=?', b.id);
+    const ticket = bet && { hash: bet.hash, at: bet.em, pages: Array.from({ length: bet.paginas }, (_, i) => `/boloes/${b.id}/bilhetes/${bet.id}/${i}`) };
+    // o comprovante da aposta fica fora do hash: é anexado depois, e o hash não pode mudar em relação a quem já salvou o documento.
     // o hash cobre os dados completos, então é o mesmo para todos que abrirem
     const hash = sha256(JSON.stringify({ termo: termOf(b), seed: b.semente,
       pessoas: sigs.map((s) => [s.email, s.name, decrypt(s.cpf), s.numbers, s.signed_at, s.ip, Boolean(s.pago)]),
@@ -609,7 +612,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       ...(receipts.length && { comprovantes: receipts.map((c) => [c.email, c.hash]) }) }));
     res.send(documentHTML({ preview, title: b.nome, contest: b.concurso, modalidade: b.modalidade, dezenas: b.dezenas, cota: b.cota,
       valor: b.valor, sorteio: b.sorteio, encerrado: b.encerrado_em && b.encerrado_em < b.prazo ? b.encerrado_em : b.prazo, term: termOf(b), people, unsigned, pending, result: currentResult(b), seed: b.semente, settlement: settlement(b, preview),
-      organizer: b.organizador, pix: pixOf(b), termHash: termHashOf(b), hash }));
+      organizer: b.organizador, pix: pixOf(b), ticket, termHash: termHashOf(b), hash }));
   });
 
   app.use(front);

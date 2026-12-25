@@ -32,7 +32,8 @@ Testes: `npm test`.
    Antes de encerrar, veja em **Ajustes > Ver prévia do documento** como ele ficaria. Só o organizador vê a prévia.
 8. Abra o documento final, salve como PDF e, se quiser, assine no gov.br. A segunda parte, **Registro das assinaturas**, serve para auditar cada voto. O documento também mostra a chave Pix, o titular e o banco que receberam as cotas.
    O seu PDF tem CPF, IP e aparelho de todos: guarde com você e peça que cada um abra o documento pelo site, onde os CPFs dos outros aparecem mascarados.
-9. Registre a aposta e, em **Resultado**, anexe o comprovante dela (imagem ou PDF, até 5 MB). Todos os participantes do bolão podem abrir.
+9. Registre a aposta e, em **Resultado**, anexe o comprovante dela (imagem ou PDF, até 5 MB). Todos os participantes do bolão podem abrir, e ele entra no documento final.
+   Quem salvou o PDF antes disso precisa abrir o documento e salvar de novo.
    O site não avisa por e-mail: mande uma mensagem no grupo.
 
 ## Testar e limpar

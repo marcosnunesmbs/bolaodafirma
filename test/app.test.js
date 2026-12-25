@@ -410,11 +410,18 @@ test('comprovante da aposta: só depois de encerrar, e todos do bolão abrem', a
   assert.equal((await enviar({ dados: jpg('a') }, ana)).status, 403);
   for (const corpo of [{}, { dados: '' }, { dados: Buffer.from('<svg>').toString('base64') }]) assert.equal((await enviar(corpo)).status, 400);
   assert.equal(await bilhete(ana), null);
+  const doc = async (quem) => (await call(`/boloes/${id}/documento`, null, quem)).text;
+  const hashDe = (d) => d.match(/SHA-256 dos registros: <code>(\w+)/)[1];
+  const antes = await doc(ana);
+  assert.ok(!antes.includes('Comprovante da aposta'));
   assert.equal((await enviar({ dados: jpg('a') })).status, 200);
   const url = `/boloes/${id}/bilhetes/${(await bilhete(beto)).id}`;
   for (const [p, quem, status] of [[url, ana, 200], [`${url}/0`, beto, 200], [url, admin, 200], [`${url}/1`, ana, 404], [url, caio, 404], [url, null, 401]])
     assert.equal((await call(p, null, quem)).status, status, p);
   assert.equal((await call(url.replace(`/${id}/`, `/${vazio}/`), null, ana)).status, 404); // id de outro bolão
+
+  for (const quem of [ana, beto, admin]) assert.ok((await doc(quem)).includes(`<img src="${url}/0"`));
+  assert.equal(hashDe(await doc(ana)), hashDe(antes)); // anexar depois não muda o hash dos registros
 
   assert.equal((await enviar({ dados: jpg('b') })).status, 200); // troca
   assert.equal((await call(url, null, ana)).status, 404);

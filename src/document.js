@@ -52,8 +52,8 @@ table{border-collapse:collapse;width:100%}tr{break-inside:avoid}td,th{padding:7p
 .registro{break-inside:avoid;border:1px solid #d3ddd7;border-radius:10px;overflow:hidden}.registro header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;padding:8px 12px;background:color-mix(in srgb,var(--cor) 10%,#fff);border-left:4px solid var(--cor)}
 .registro th{width:200px;font-weight:600;color:#33473e}.registro td{overflow-wrap:anywhere}.registro td,.registro th{padding:5px 12px}.registro tr:last-child>*{border-bottom:0}
 .selo{padding:2px 10px;border-radius:99px;font-size:11.5px;font-weight:600;background:#e2eae5;color:#33473e}.selo.ok{background:#d3f0e0;color:#0d5636}.selo.erro{background:#b3261e;color:#fff}
-.comprovantes{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}figure{margin:0;break-inside:avoid;border:1px solid #d3ddd7;border-radius:10px;overflow:hidden}
-figcaption{padding:7px 12px;background:color-mix(in srgb,var(--cor) 10%,#fff);border-left:4px solid var(--cor)}figure img{display:block;max-width:100%;max-height:150mm;margin:0 auto}
+.comprovantes{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.comprovantes.um{grid-template-columns:1fr}figure{margin:0;break-inside:avoid;border:1px solid #d3ddd7;border-radius:10px;overflow:hidden}
+figcaption{padding:7px 12px;background:color-mix(in srgb,var(--cor) 10%,#fff);border-left:4px solid var(--cor)}figure img{display:block;max-width:100%;max-height:150mm;margin:0 auto}.um img{max-height:205mm}
 .imprimir{display:block;margin:20px auto 0;padding:9px 18px;border:0;border-radius:9px;background:var(--cor);color:#fff;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
 .previa{max-width:820px;margin:14px auto 0;padding:10px 16px;border-radius:9px;background:#ffe9a8;color:#5c4300;text-align:center}
 .marca{position:fixed;inset:0;z-index:1;display:grid;place-items:center;pointer-events:none;font:italic 800 150px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:#b3261e;opacity:.13;rotate:-28deg}
@@ -62,7 +62,7 @@ figcaption{padding:7px 12px;background:color-mix(in srgb,var(--cor) 10%,#fff);bo
 @media print{body{background:none}.folha{max-width:none;margin:0;padding:0;box-shadow:none}.imprimir{display:none}.pagina{padding-top:0;border:0}}`;
 
 export function documentHTML({ preview = false, title, contest, modalidade, dezenas, cota, valor, sorteio, encerrado, term, people, unsigned = [], pending = [], result, seed, settlement,
-  organizer, pix, termHash, hash }) {
+  organizer, pix, ticket, termHash, hash }) {
   const { nome: loteria, max } = MODALIDADES[modalidade];
   const { cor, colunas } = VISUAL[modalidade];
   const confirmados = people.filter((p) => p.pago);
@@ -123,6 +123,10 @@ ${pix ? `<section class="bloco pix"><h2>Pagamento das cotas</h2>
 ${votos ? `<section class="bloco"><h2>Votos por dezena</h2><dl class="votos">${votos}</dl>${escolhidos.length ? '<p><small>Em cinza, as que ficaram de fora da aposta.</small></p>' : ''}</section>` : ''}
 <section class="bloco"><h2>Termo</h2><ol class="termo">${term.map((t, i) => `<li>${esc(t)}${pix && i === 1 ? ' <span class="suave">(conta indicada acima)</span>' : ''}</li>`).join('')}</ol>
 <p><small>${pix ? 'O trecho em cinza no item 2 é uma indicação deste documento e não faz parte do texto assinado.<br>' : ''}SHA-256 do termo: <code>${termHash}</code>${preview ? '' : `<br>SHA-256 dos registros: <code>${hash}</code>`}</small></p></section>
+${ticket ? `<section class="bloco pagina"><h2>Comprovante da aposta</h2>
+<p>Anexado pelo organizador em ${data(ticket.at)} (Brasília), depois do encerramento da votação.</p>
+<div class="comprovantes${ticket.pages.length > 1 ? '' : ' um'}">${ticket.pages.map((url, i, a) => `<figure>${a.length > 1 ? `<figcaption>Página ${i + 1} de ${a.length}</figcaption>` : ''}<img src="${esc(url)}" alt="Comprovante da aposta"></figure>`).join('')}</div>
+<p><small>SHA-256 do arquivo: <code>${ticket.hash}</code><br>Este arquivo não entra no SHA-256 dos registros, que cobre só o que ficou travado no encerramento.</small></p></section>` : ''}
 <section class="bloco pagina"><h2>Registro das assinaturas</h2>
 <p>Cada pessoa entrou com um código enviado ao próprio e-mail, leu o termo e assinou. Na hora, o site gravou um código que junta o nome, as dezenas e o termo assinado. Se algum deles mudasse depois, o código seria outro.</p>
 <p>Para conferir por conta própria, cole o "texto que gera o código" em qualquer calculadora de SHA-256: o resultado tem de ser igual ao código da assinatura. A última parte do texto é o SHA-256 do termo, igual para todos.</p>
