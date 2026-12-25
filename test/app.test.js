@@ -388,6 +388,44 @@ test('comprovante do Pix: opcional, cifrado, no documento e só para o organizad
   assert.equal(db.prepare('SELECT count(*) n FROM comprovantes').get().n, 0);
 });
 
+test('comprovante da aposta: só depois de encerrar, e todos do bolão abrem', async (t) => {
+  const { call, login, assinar } = await subir(t);
+  const admin = await login('admin@ex.com');
+  await call('/api/admin/pessoas', { pessoas: [{ email: 'ana@ex.com' }, { email: 'beto@ex.com' }, { email: 'caio@ex.com' }] }, admin);
+  const [ana, beto, caio] = [await login('ana@ex.com'), await login('beto@ex.com'), await login('caio@ex.com')];
+  const { id } = (await call('/api/admin/boloes', { ...bolao, membros: ['ana@ex.com', 'beto@ex.com'] }, admin)).json;
+  const adm = `/api/admin/boloes/${id}`;
+  const jpg = (s) => Buffer.concat([Buffer.from('ffd8ff', 'hex'), Buffer.from(s)]).toString('base64');
+  const enviar = (corpo, quem = admin) => call(`${adm}/bilhete`, { nome: 'aposta.jpg', ...corpo }, quem);
+  const bilhete = async (quem) => (await call(`/api/boloes/${id}`, null, quem)).json.bilhete;
+
+  await assinar(id, { nome: 'Ana da Silva', cpf: '529.982.247-25', dezenas: dez, aceito: true }, ana);
+  await call(`${adm}/pix`, { email: 'ana@ex.com', pago: true }, admin);
+  assert.equal((await enviar({ dados: jpg('a') })).status, 409); // votação aberta
+  await call(`${adm}/encerrar`, {}, admin);
+  const vazio = (await call('/api/admin/boloes', { ...bolao, membros: ['ana@ex.com'] }, admin)).json.id;
+  await call(`/api/admin/boloes/${vazio}/encerrar`, {}, admin);
+  assert.equal((await call(`/api/admin/boloes/${vazio}/bilhete`, { dados: jpg('a') }, admin)).status, 409); // sem aposta definida
+
+  assert.equal((await enviar({ dados: jpg('a') }, ana)).status, 403);
+  for (const corpo of [{}, { dados: '' }, { dados: Buffer.from('<svg>').toString('base64') }]) assert.equal((await enviar(corpo)).status, 400);
+  assert.equal(await bilhete(ana), null);
+  assert.equal((await enviar({ dados: jpg('a') })).status, 200);
+  const url = `/boloes/${id}/bilhetes/${(await bilhete(beto)).id}`;
+  for (const [p, quem, status] of [[url, ana, 200], [`${url}/0`, beto, 200], [url, admin, 200], [`${url}/1`, ana, 404], [url, caio, 404], [url, null, 401]])
+    assert.equal((await call(p, null, quem)).status, status, p);
+  assert.equal((await call(url.replace(`/${id}/`, `/${vazio}/`), null, ana)).status, 404); // id de outro bolão
+
+  assert.equal((await enviar({ dados: jpg('b') })).status, 200); // troca
+  assert.equal((await call(url, null, ana)).status, 404);
+  await call(`${adm}/arquivar`, { arquivar: true }, admin);
+  assert.equal((await enviar({ remover: true })).status, 409);
+  await call(`${adm}/arquivar`, { arquivar: false }, admin);
+  assert.equal((await enviar({ remover: true }, beto)).status, 403);
+  assert.equal((await enviar({ remover: true })).status, 200);
+  assert.equal(await bilhete(ana), null);
+});
+
 test('comprovante enviado pelo participante espera a aprovação do organizador', async (t) => {
   const { call, login, assinar } = await subir(t);
   const admin = await login('admin@ex.com');

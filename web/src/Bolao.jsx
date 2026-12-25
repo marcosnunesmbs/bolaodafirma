@@ -4,7 +4,7 @@ import { Barra, Bolas, Campo, Carregando, Icone, Janela, Selo, Trevo, useRestant
 import { centavos, pessoasDaCota, reais } from './cota.js';
 import { MeuVoto, Volante } from './Volante.jsx';
 import { FormBolao } from './FormBolao.jsx';
-import { ComprovanteDaPessoa } from './Comprovantes.jsx';
+import { ComprovanteDaAposta, ComprovanteDaPessoa } from './Comprovantes.jsx';
 
 export default function Bolao({ id, aba }) {
   const { eu, recarregarEu } = useApp();
@@ -100,6 +100,7 @@ function Resultado({ b, recarregar }) {
         <Acerto b={b} />
         <a className="botao primario" href={`/boloes/${b.id}/documento`} target="_blank" rel="noopener">Abrir documento final</a>
       </section>
+      {(r.escolhidos || b.bilhete) && <ComprovanteDaAposta b={b} recarregar={recarregar} />}
       {eu.admin && !b.arquivado && r.empate.length > 0 && !r.semente && (peloHorario ? (
         <section className="painel">
           <h2>Desempate</h2>

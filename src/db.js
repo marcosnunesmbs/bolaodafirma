@@ -62,6 +62,9 @@ export function openDB(now) {
   if (!db.prepare('PRAGMA table_info(comprovantes)').all().some((c) => c.name === 'situacao'))
     db.exec(`BEGIN; ALTER TABLE comprovantes ADD COLUMN enviado_por TEXT;
       ALTER TABLE comprovantes ADD COLUMN situacao TEXT NOT NULL DEFAULT 'aprovado'; COMMIT;`);
+  // comprovante da aposta feita na lotérica, um por bolão, cifrado do mesmo jeito
+  db.exec(`CREATE TABLE IF NOT EXISTS bilhetes(id INTEGER PRIMARY KEY AUTOINCREMENT, bolao INTEGER UNIQUE, nome TEXT, tipo TEXT,
+    hash TEXT, em TEXT, paginas INTEGER, dados BLOB, imagens BLOB)`);
   db.prepare("INSERT OR IGNORE INTO pessoas VALUES(?,'',?)").run(config.admin, now().toISOString());
   return db;
 }

@@ -12,6 +12,7 @@ function Cartao({ b }) {
         <div className="selos">
           {b.arquivado && <Selo>Arquivado</Selo>}
           <Selo tipo={b.encerrado || b.arquivado ? '' : 'ok'}>{b.encerrado ? 'Encerrado' : 'Votação aberta'}</Selo>
+          {b.bilhete && <Selo tipo="ok">Comprovante da aposta</Selo>}
           {b.paraAprovar > 0 && !b.encerrado && <Selo tipo="falta">{plural(b.paraAprovar, 'comprovante', 'comprovantes')} para aprovar</Selo>}
           {b.participo && (b.assinei ? <Selo tipo="ok">Você votou</Selo> : b.reassinar && !b.encerrado ? <Selo tipo="falta">Assine de novo</Selo> : <Selo tipo="falta">{b.encerrado ? 'Você não votou' : 'Falta votar'}</Selo>)}
           {b.participo && (b.pago ? <Selo tipo="ok">Pix confirmado</Selo> : b.emAnalise && !b.encerrado ? <Selo tipo="falta">Comprovante em análise</Selo> : <Selo tipo="falta">Pix não confirmado</Selo>)}

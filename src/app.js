@@ -91,7 +91,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
   app.disable('x-powered-by');
   // o comprovante é grande: a rota dele lê o corpo só depois de conferir quem envia
   const smallJson = express.json({ limit: '100kb' });
-  app.use((req, res, next) => (/^\/api\/(admin\/)?boloes\/\d+\/comprovante\/?$/i.test(req.path) ? next() : smallJson(req, res, next)));
+  app.use((req, res, next) => (/^\/api\/(admin\/)?boloes\/\d+\/(comprovante|bilhete)\/?$/i.test(req.path) ? next() : smallJson(req, res, next)));
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'no-store' });
@@ -180,6 +180,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
       reassinar: outdated(b).some((s) => s.email === email),
       emAnalise: Boolean(get("SELECT 1 FROM comprovantes WHERE bolao=? AND email=? AND situacao='pendente'", b.id, email)),
       paraAprovar: email === config.admin ? get("SELECT count(*) n FROM comprovantes WHERE bolao=? AND situacao='pendente'", b.id).n : undefined,
+      bilhete: get('SELECT id, nome, em, paginas FROM bilhetes WHERE bolao=?', b.id) || null,
       versao: b.versao, termoAntigo: b.versao < VERSAO_TERMO,
     };
   };
@@ -409,6 +410,7 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     transaction(() => {
       run('DELETE FROM assinaturas WHERE bolao=?', id);
       run('DELETE FROM comprovantes WHERE bolao=?', id);
+      run('DELETE FROM bilhetes WHERE bolao=?', id);
       run('DELETE FROM membros WHERE bolao=?', id);
       run('DELETE FROM boloes WHERE id=?', id);
       log(req.email, 'excluiu bolao', `bolao=${id}`);
@@ -448,23 +450,29 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
   const RECEIPT_MAX = 5 * 1024 * 1024;
   const receiptJson = express.json({ limit: '16mb' });
   const fromBase64 = (v) => Buffer.from(typeof v === 'string' ? v : '', 'base64');
-  const saveReceipt = (req, res, email, sender) => {
-    const id = req.bolao.id;
+  /** Confere o arquivo enviado e devolve os valores das colunas nome a imagens; com problema, responde o erro e devolve null. */
+  const readReceipt = (req, res) => {
+    const fail = (status, erro) => { res.status(status).json({ erro }); return null; };
     const file = fromBase64(req.body?.dados);
-    if (!file.length) return res.status(400).json({ erro: 'O arquivo chegou vazio. Abra-o para conferir e envie de novo, ou mande uma foto da tela.' });
+    if (!file.length) return fail(400, 'O arquivo chegou vazio. Abra-o para conferir e envie de novo, ou mande uma foto da tela.');
     const type = tipoArquivo(file);
-    if (!type) return res.status(400).json({ erro: 'Envie uma imagem (PNG, JPG ou WebP) ou um PDF.' });
+    if (!type) return fail(400, 'Envie uma imagem (PNG, JPG ou WebP) ou um PDF.');
     const pages = type === 'application/pdf' ? (Array.isArray(req.body.paginas) ? req.body.paginas : []).map(fromBase64) : [];
     if (type === 'application/pdf' && (!pages.length || pages.length > 5 || !pages.every((p) => tipoArquivo(p) === 'image/jpeg')))
-      return res.status(400).json({ erro: 'Não deu para ler as páginas do PDF. Envie uma foto da tela.' });
+      return fail(400, 'Não deu para ler as páginas do PDF. Envie uma foto da tela.');
     if (file.length > RECEIPT_MAX || pages.reduce((n, p) => n + p.length, 0) > RECEIPT_MAX)
-      return res.status(413).json({ erro: 'O arquivo passa de 5 MB. Envie uma foto da tela.' });
-    const hash = sha256(file);
+      return fail(413, 'O arquivo passa de 5 MB. Envie uma foto da tela.');
+    return [text(req.body.nome).slice(0, 120) || 'comprovante', type, sha256(file), now().toISOString(), pages.length || 1, seal(file),
+      pages.length ? seal(Buffer.from(JSON.stringify(pages.map((p) => p.toString('base64'))))) : null];
+  };
+  const saveReceipt = (req, res, email, sender) => {
+    const id = req.bolao.id;
+    const file = readReceipt(req, res);
+    if (!file) return;
     // trocar gera um id novo: assim o organizador nunca aprova um arquivo diferente do que viu
     run('INSERT OR REPLACE INTO comprovantes(bolao,email,nome,tipo,hash,em,paginas,dados,imagens,enviado_por,situacao) VALUES(?,?,?,?,?,?,?,?,?,?,?)', id, email,
-      text(req.body.nome).slice(0, 120) || 'comprovante', type, hash, now().toISOString(), pages.length || 1, seal(file),
-      pages.length ? seal(Buffer.from(JSON.stringify(pages.map((p) => p.toString('base64'))))) : null, sender, sender ? 'pendente' : 'aprovado');
-    log(req.email, sender ? 'enviou comprovante' : 'comprovante', `bolao=${id} ${email} ${hash}`);
+      ...file, sender, sender ? 'pendente' : 'aprovado');
+    log(req.email, sender ? 'enviou comprovante' : 'comprovante', `bolao=${id} ${email} ${file[2]}`);
     res.json({ ok: true });
   };
 
@@ -511,16 +519,40 @@ export function createApp({ sendCode, now = () => new Date(), front = builtFront
     res.json({ ok: true });
   });
 
-  // arquivo original, ou a imagem de uma página. Só o organizador e a própria pessoa abrem.
-  app.get('/boloes/:id/comprovantes/:receipt{/:page}', auth, loadPool, (req, res) => {
-    const c = get("SELECT * FROM comprovantes WHERE id=? AND bolao=? AND situacao<>'recusado'", Number(req.params.receipt) || 0, req.bolao.id);
+  // Manda o arquivo original ou, com `page`, a imagem de uma página.
+  const sendReceipt = (req, res, c) => {
     const page = req.params.page === undefined ? null : Number(req.params.page);
-    if (!c || !(req.isAdmin || c.email === req.email) || (page !== null && !(Number.isInteger(page) && page >= 0 && page < c.paginas)))
+    if (!c || (page !== null && !(Number.isInteger(page) && page >= 0 && page < c.paginas)))
       return res.status(404).send('Comprovante não encontrado.');
     if (page !== null && c.imagens) return res.type('image/jpeg').send(Buffer.from(JSON.parse(unseal(Buffer.from(c.imagens)).toString())[page], 'base64'));
     res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(c.nome)}`);
     res.type(c.tipo).send(unseal(Buffer.from(c.dados)));
+  };
+
+  // arquivo original, ou a imagem de uma página. Só o organizador e a própria pessoa abrem.
+  app.get('/boloes/:id/comprovantes/:receipt{/:page}', auth, loadPool, (req, res) => {
+    const c = get("SELECT * FROM comprovantes WHERE id=? AND bolao=? AND situacao<>'recusado'", Number(req.params.receipt) || 0, req.bolao.id);
+    sendReceipt(req, res, c && (req.isAdmin || c.email === req.email) ? c : null);
   });
+
+  // comprovante da aposta: o organizador anexa depois do encerramento, e todos do bolão abrem
+  app.post('/api/admin/boloes/:id/bilhete', admin, loadPool, receiptJson, (req, res) => {
+    const b = req.bolao;
+    if (!closed(b)) return res.status(409).json({ erro: 'Encerre a votação antes de anexar o comprovante da aposta.' });
+    if (req.body?.remover === true) {
+      run('DELETE FROM bilhetes WHERE bolao=?', b.id);
+      log(req.email, 'removeu bilhete', `bolao=${b.id}`);
+      return res.json({ ok: true });
+    }
+    if (!currentResult(b).escolhidos) return res.status(409).json({ erro: 'A aposta do grupo ainda não está definida. Veja o desempate em Resultado.' });
+    const file = readReceipt(req, res);
+    if (!file) return;
+    run('INSERT OR REPLACE INTO bilhetes(bolao,nome,tipo,hash,em,paginas,dados,imagens) VALUES(?,?,?,?,?,?,?,?)', b.id, ...file);
+    log(req.email, 'bilhete', `bolao=${b.id} ${file[2]}`);
+    res.json({ ok: true });
+  });
+  app.get('/boloes/:id/bilhetes/:receipt{/:page}', auth, loadPool, (req, res) =>
+    sendReceipt(req, res, get('SELECT * FROM bilhetes WHERE id=? AND bolao=?', Number(req.params.receipt) || 0, req.bolao.id)));
 
   app.post('/api/admin/boloes/:id/encerrar', admin, loadPool, (req, res) => {
     const b = req.bolao;

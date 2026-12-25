@@ -21,11 +21,11 @@ function useEnvio(rota, extra, aviso, recarregar) {
     entrada: <input ref={campo} type="file" hidden accept={TIPOS.join()} aria-label="Arquivo do comprovante" onChange={enviar} /> };
 }
 
-const JanelaComprovante = ({ titulo, b, c, aoFechar, children }) => (
+const JanelaComprovante = ({ titulo, b, c, pasta = 'comprovantes', aoFechar, children }) => (
   <Janela titulo={titulo} aoFechar={aoFechar}>
-    <p className="suave">{c.nome}, enviado em {dataBR(c.em)}. <a href={`/boloes/${b.id}/comprovantes/${c.id}`} target="_blank" rel="noopener">Abrir arquivo</a></p>
+    <p className="suave">{c.nome}, enviado em {dataBR(c.em)}. <a href={`/boloes/${b.id}/${pasta}/${c.id}`} target="_blank" rel="noopener">Abrir arquivo</a></p>
     {Array.from({ length: c.paginas }, (_, i) => (
-      <img key={i} className="imagem-comprovante" src={`/boloes/${b.id}/comprovantes/${c.id}/${i}`} alt={`Página ${i + 1} do comprovante`} />))}
+      <img key={i} className="imagem-comprovante" src={`/boloes/${b.id}/${pasta}/${c.id}/${i}`} alt={`Página ${i + 1} do comprovante`} />))}
     {children && <div className="acoes fim">{children}</div>}
   </Janela>
 );
@@ -90,5 +90,39 @@ export function MeuComprovante({ b, recarregar, principal }) {
         </JanelaComprovante>
       )}
     </>
+  );
+}
+
+/** Na aba "Resultado": o organizador anexa o comprovante da aposta, e todos do bolão abrem. */
+export function ComprovanteDaAposta({ b, recarregar }) {
+  const { eu, confirmar } = useApp();
+  const rota = `/api/admin/boloes/${b.id}/bilhete`;
+  const { ocupado, executar, escolher, entrada } = useEnvio(rota, {}, 'Comprovante da aposta anexado. Os participantes já podem abrir.', recarregar);
+  const [aberto, setAberto] = useState(false);
+  const c = b.bilhete;
+  const edita = eu.admin && !b.arquivado;
+  const remover = async () => {
+    setAberto(false);
+    if (!await confirmar({ titulo: 'Remover o comprovante da aposta?', texto: 'O arquivo é apagado, e os participantes deixam de ver.', acao: 'Remover', perigo: true })) return;
+    executar(async () => { await api(rota, { remover: true }); await recarregar(); });
+  };
+  return (
+    <section className="painel">
+      <h2>Comprovante da aposta</h2>
+      <p className="suave">{c ? `Anexado pelo organizador em ${dataBR(c.em)}.`
+        : edita ? 'Depois de registrar a aposta, anexe a foto ou o PDF do comprovante. Todos os participantes do bolão vão poder abrir.'
+          : 'O organizador ainda não anexou. Quando anexar, ele aparece aqui.'}</p>
+      {(c || edita) && <div><button type="button" className={c ? '' : 'primario'} disabled={ocupado} onClick={() => (c ? setAberto(true) : escolher())}>
+        {ocupado ? 'Enviando' : c ? 'Abrir comprovante da aposta' : 'Anexar comprovante da aposta'}</button></div>}
+      {entrada}
+      {aberto && c && (
+        <JanelaComprovante titulo="Comprovante da aposta" b={b} c={c} pasta="bilhetes" aoFechar={() => setAberto(false)}>
+          {edita && <>
+            <button type="button" className="perigo" disabled={ocupado} onClick={remover}>Remover</button>
+            <button type="button" disabled={ocupado} onClick={escolher}>Trocar</button>
+          </>}
+        </JanelaComprovante>
+      )}
+    </section>
   );
 }
